@@ -20,6 +20,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AiResultCard } from "@/components/AiResultCard";
 import { HeartLogo } from "@/components/HeartLogo";
+import { NireyaAiIkon } from "@/components/NireyaAiIkon";
+import { useAudioRecorder } from "expo-audio";
+import {
+  KAYIT_AYARI,
+  kaydiYaziyaDok,
+  kayitIcinHazirla,
+  mikrofonIzni,
+  sesDurumuGetir,
+  sesTercihi,
+  sesTercihiYaz,
+  seslendirmeyiDurdur,
+  yanitiSeslendir,
+  type NireyaSesi,
+} from "@/lib/nireyaSes";
 import { useMasterAi, type MasterMsg } from "@/contexts/MasterAiContext";
 import { type LoveIzmirAction } from "@/lib/loveizmirApi";
 import { useColors } from "@/hooks/useColors";
@@ -98,6 +112,24 @@ export function MasterAiSheet() {
     widgetStatusError: isStatusError,
   } = useMasterAi();
   const [input, setInput] = useState("");
+  // Nireya sesi (NKOS-AI-017): sesli istek, yanıtı dinleme, kadın/erkek seçimi.
+  const [sesAcik, setSesAcik] = useState({ seslendirme: false, dokum: false });
+  const [ses, setSes] = useState<NireyaSesi>("kadin");
+  const [mikDurum, setMikDurum] = useState<"bos" | "dinliyor" | "dokuyor" | "hata">("bos");
+  const recorder = useAudioRecorder(KAYIT_AYARI);
+  const sesliGonderRef = useRef(false);
+  useEffect(() => {
+    if (!isOpen) {
+      seslendirmeyiDurdur();
+      return;
+    }
+    void sesDurumuGetir().then(setSesAcik);
+    void sesTercihi().then(setSes);
+  }, [isOpen]);
+  const sesSec = useCallback((yeni: NireyaSesi) => {
+    setSes(yeni);
+    void sesTercihiYaz(yeni);
+  }, []);
   const listRef = useRef<FlatList<MasterMsg>>(null);
 
   const showLoading = isOpen && isStatusLoading;
@@ -126,6 +158,41 @@ export function MasterAiSheet() {
     },
     [send, canSend],
   );
+
+  const mikrofon = useCallback(async () => {
+    if (mikDurum === "dinliyor") {
+      setMikDurum("dokuyor");
+      try {
+        const metin = await kaydiYaziyaDok(recorder);
+        setMikDurum("bos");
+        if (metin) {
+          sesliGonderRef.current = true;
+          await onSend(metin);
+        } else setMikDurum("hata");
+      } catch {
+        setMikDurum("hata");
+      }
+      return;
+    }
+    if (mikDurum !== "bos" && mikDurum !== "hata") return;
+    if (!(await mikrofonIzni())) {
+      setMikDurum("hata");
+      return;
+    }
+    await kayitIcinHazirla();
+    await recorder.prepareToRecordAsync();
+    recorder.record();
+    setMikDurum("dinliyor");
+  }, [mikDurum, recorder, onSend]);
+
+  // Mikrofonla sorulan sorunun yanıtını seçili sesle oku.
+  useEffect(() => {
+    if (loading || !sesliGonderRef.current) return;
+    const son = messages[messages.length - 1];
+    if (son?.role !== "assistant") return;
+    sesliGonderRef.current = false;
+    void yanitiSeslendir(son.content, ses).catch(() => undefined);
+  }, [loading, messages, ses]);
 
   const onNavigate = useCallback(
     async (action: LoveIzmirAction) => {
@@ -183,11 +250,22 @@ export function MasterAiSheet() {
                   { backgroundColor: colors.aegeanDeep },
                 ]}
               >
-                <HeartLogo size={12} />
+                <NireyaAiIkon size={20} />
               </View>
               <Text style={[styles.aiName, { color: colors.mutedForeground }]}>
-                Loveİzmir AI
+                Nireya AI
               </Text>
+              {sesAcik.seslendirme ? (
+                <Pressable
+                  onPress={() => void yanitiSeslendir(item.content, ses).catch(() => undefined)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Yanıtı dinle"
+                  hitSlop={10}
+                  style={styles.dinleBtn}
+                >
+                  <Feather name="volume-2" size={14} color={colors.mutedForeground} />
+                </Pressable>
+              ) : null}
             </View>
           )}
           <View
@@ -249,7 +327,7 @@ export function MasterAiSheet() {
         </View>
       );
     },
-    [colors, onNavigate, send],
+    [colors, onNavigate, send, sesAcik.seslendirme, ses],
   );
 
   const topInset =
@@ -285,13 +363,13 @@ export function MasterAiSheet() {
                     { backgroundColor: colors.aegeanDeep },
                   ]}
                 >
-                  <HeartLogo size={18} />
+                  <NireyaAiIkon size={36} />
                 </View>
                 <View>
                   <Text
                     style={[styles.headerTitle, { color: colors.foreground }]}
                   >
-                    Loveİzmir AI
+                    Nireya AI
                   </Text>
                   <Text
                     style={[
@@ -303,6 +381,32 @@ export function MasterAiSheet() {
                   </Text>
                 </View>
               </View>
+              {sesAcik.seslendirme ? (
+                <View style={[styles.sesSecim, { borderColor: colors.border }]}>
+                  {(["kadin", "erkek"] as const).map((k) => (
+                    <Pressable
+                      key={k}
+                      onPress={() => sesSec(k)}
+                      accessibilityRole="button"
+                      accessibilityLabel={k === "kadin" ? "Kadın sesi" : "Erkek sesi"}
+                      accessibilityState={{ selected: ses === k }}
+                      style={[
+                        styles.sesSecimBtn,
+                        ses === k && { backgroundColor: colors.card },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.sesSecimMetin,
+                          { color: ses === k ? colors.foreground : colors.mutedForeground },
+                        ]}
+                      >
+                        {k === "kadin" ? "Kadın" : "Erkek"}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
               <Pressable
                 onPress={close}
                 accessibilityRole="button"
@@ -464,7 +568,7 @@ export function MasterAiSheet() {
                 onChangeText={setInput}
                 editable={canSend}
                 maxLength={4000}
-                placeholder={showUnavailable ? "Bağlantı bekleniyor…" : "Loveİzmir AI’a sor…"}
+                placeholder={showUnavailable ? "Bağlantı bekleniyor…" : mikDurum === "dinliyor" ? "Dinliyorum…" : "Nireya AI’a sor…"}
                 placeholderTextColor={colors.mutedForeground}
                 style={[
                   styles.input,
@@ -479,6 +583,35 @@ export function MasterAiSheet() {
                 returnKeyType="send"
                 multiline
               />
+              {sesAcik.dokum ? (
+                <Pressable
+                  onPress={() => void mikrofon()}
+                  disabled={!canSend || loading || mikDurum === "dokuyor"}
+                  style={[
+                    styles.sendBtn,
+                    {
+                      backgroundColor:
+                        mikDurum === "dinliyor" ? "#ff5b04" : colors.card,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    mikDurum === "dinliyor" ? "Kaydı bitir ve gönder" : "Sesli sor"
+                  }
+                >
+                  {mikDurum === "dokuyor" ? (
+                    <ActivityIndicator size="small" color={colors.foreground} />
+                  ) : (
+                    <Feather
+                      name={mikDurum === "dinliyor" ? "square" : "mic"}
+                      size={18}
+                      color={mikDurum === "dinliyor" ? "#fff" : colors.foreground}
+                    />
+                  )}
+                </Pressable>
+              ) : null}
               <Pressable
                 onPress={() => void onSend(input)}
                 disabled={!canSend || !input.trim() || loading}
@@ -543,6 +676,7 @@ const styles = StyleSheet.create({
   },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
   headerAvatar: {
+    overflow: "hidden",
     width: 40,
     height: 40,
     borderRadius: 20,
@@ -628,7 +762,19 @@ const styles = StyleSheet.create({
 
   bubbleWrap: { gap: 4 },
   aiHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dinleBtn: { marginLeft: 2, padding: 2 },
+  sesSecim: {
+    flexDirection: "row",
+    borderWidth: 1,
+    borderRadius: 999,
+    padding: 2,
+    marginLeft: "auto",
+    marginRight: 8,
+  },
+  sesSecimBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  sesSecimMetin: { fontFamily: "Inter_600SemiBold", fontSize: 12 },
   aiAvatar: {
+    overflow: "hidden",
     width: 20,
     height: 20,
     borderRadius: 10,
