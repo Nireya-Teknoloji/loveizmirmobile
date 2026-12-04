@@ -1,0 +1,1522 @@
+{
+  "dnaSurum": "1",
+  "guncelleme": "2026-12-04",
+  "urun": {
+    "kimlik": "loveizmir",
+    "ad": "Loveİzmir",
+    "marka": "loveizmir",
+    "tur": [
+      "web",
+      "mobil",
+      "panel",
+      "backend"
+    ],
+    "aciklama": "İzmir şehir rehberi ve AI asistanı: mekânlar, rotalar, haberler, partner ürünleri/işlemler, yayıncılar; yönetim paneli /admin.",
+    "adres": "https://loveizmir.com",
+    "repo": "Nireya-Teknoloji/Izmir-Master-AI (web+API+admin); nireya2305/loveizmirmobile (mağaza uygulaması)",
+    "bundle": "com.anonymous.loveizmir"
+  },
+  "ai": {
+    "kimlik": "loveizmir",
+    "rol": "urun",
+    "ust": "nireya-ai",
+    "kanal": {
+      "tur": "http",
+      "adres": "https://loveizmir.com/api/izmir-ai/chat (MCP ucu planlı: /api/mcp, Nirboard #510)"
+    },
+    "konular": [
+      "izmir",
+      "mekân",
+      "rota",
+      "gezi",
+      "yemek",
+      "etkinlik",
+      "izmir haberleri",
+      "hava durumu",
+      "partner ürünü",
+      "rezervasyon talebi",
+      "yayıncı",
+      "ilçe"
+    ],
+    "arayuz": {
+      "baloncuk": {
+        "boyut": "56pt",
+        "konum": "sag-alt",
+        "ikon": "logo/nireya-ai-ikon.svg",
+        "etiket": "Nireya AI",
+        "gizli": [
+          "ana ekran (/)",
+          "/ai",
+          "klavye açıkken"
+        ],
+        "dokun": "sohbet",
+        "uzunBas": "sesli istek"
+      },
+      "ses": {
+        "model": "eleven_v4",
+        "sesler": {
+          "kadin": "uvU9jrgGLWNPeNA4NgNT",
+          "erkek": "75SIZa3vvET95PHhf1yD"
+        },
+        "varsayilan": "kadin",
+        "tercihKaynagi": "Nirpax hesap alanı (yoksa cihaz)"
+      }
+    }
+  },
+  "ekranlar": [
+    {
+      "kimlik": "ana",
+      "ad": "Ana sayfa",
+      "yol": "/"
+    },
+    {
+      "kimlik": "rehber",
+      "ad": "Rehber",
+      "yol": "/guide"
+    },
+    {
+      "kimlik": "haberler",
+      "ad": "Haberler",
+      "yol": "/news"
+    },
+    {
+      "kimlik": "yasam",
+      "ad": "Yaşam / hizmetler",
+      "yol": "/life (web: /services)"
+    },
+    {
+      "kimlik": "pazar",
+      "ad": "Ürünler",
+      "yol": "/marketplace, mobil /product/:id"
+    },
+    {
+      "kimlik": "ilce",
+      "ad": "İlçe",
+      "yol": "/district/:key"
+    },
+    {
+      "kimlik": "profil",
+      "ad": "Profil / hesap",
+      "yol": "/profile (web: /account/*)"
+    },
+    {
+      "kimlik": "yayinci",
+      "ad": "Yayıncı paneli",
+      "yol": "/yayinci-paneli, mobil /publisher/panel"
+    },
+    {
+      "kimlik": "partner",
+      "ad": "Partner ol",
+      "yol": "/partner"
+    },
+    {
+      "kimlik": "admin",
+      "ad": "Yönetim paneli",
+      "yol": "/admin"
+    }
+  ],
+  "veri": [
+    {
+      "ad": "place",
+      "aciklama": "mekân",
+      "alanlar": [
+        "slug",
+        "ad",
+        "ilce",
+        "kategori"
+      ]
+    },
+    {
+      "ad": "product",
+      "aciklama": "partner ürünü (moderasyonlu)",
+      "alanlar": [
+        "id",
+        "baslik",
+        "partner",
+        "durum"
+      ]
+    },
+    {
+      "ad": "transaction_request",
+      "aciklama": "üyenin ürün/işlem talebi",
+      "alanlar": [
+        "id",
+        "urun",
+        "durum"
+      ],
+      "kisisel": true
+    },
+    {
+      "ad": "favorite",
+      "alanlar": [
+        "entityType",
+        "entityId"
+      ],
+      "kisisel": true
+    },
+    {
+      "ad": "collection",
+      "alanlar": [
+        "id",
+        "ad",
+        "yerler"
+      ],
+      "kisisel": true
+    },
+    {
+      "ad": "support_case",
+      "alanlar": [
+        "id",
+        "subject",
+        "description",
+        "durum"
+      ],
+      "kisisel": true
+    },
+    {
+      "ad": "news_article",
+      "aciklama": "yayıncı haberi",
+      "alanlar": [
+        "slug",
+        "baslik",
+        "yayinci",
+        "ilce"
+      ]
+    },
+    {
+      "ad": "article",
+      "aciklama": "admin editör makalesi",
+      "alanlar": [
+        "id",
+        "baslik",
+        "durum"
+      ]
+    },
+    {
+      "ad": "partner_application",
+      "alanlar": [
+        "id",
+        "isletme",
+        "durum"
+      ],
+      "kisisel": true
+    },
+    {
+      "ad": "user_ai_profile",
+      "aciklama": "AI hafızası (onaylıysa)",
+      "alanlar": [
+        "memoryConsent",
+        "preferenceFacets"
+      ],
+      "kisisel": true
+    }
+  ],
+  "eylemler": [
+    {
+      "kimlik": "sayfa.ac",
+      "ad": "Sayfa aç",
+      "aciklama": "Uygulamada/web'de bir ekranı açar.",
+      "tur": "istemci",
+      "uc": "/:yol",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "yol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "yol"
+        ]
+      },
+      "ornekler": [
+        "Haberleri aç",
+        "Rehbere git"
+      ]
+    },
+    {
+      "kimlik": "harita.ac",
+      "ad": "Haritada göster",
+      "aciklama": "Bir yeri Google Haritalar'da açar.",
+      "tur": "istemci",
+      "uc": "maps",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "yer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "yer"
+        ]
+      },
+      "ornekler": [
+        "Kordon'u haritada göster"
+      ]
+    },
+    {
+      "kimlik": "whatsapp.hazirla",
+      "ad": "WhatsApp hazırla",
+      "aciklama": "Bilinen işletme numarasına WhatsApp sohbeti açar (göndermez).",
+      "tur": "istemci",
+      "uc": "wa.me",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "numara": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "numara"
+        ]
+      }
+    },
+    {
+      "kimlik": "yer.ara",
+      "ad": "Mekân ara",
+      "aciklama": "Mekânları listeler/arar.",
+      "tur": "sunucu",
+      "uc": "GET /api/v1/places",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "sorgu": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sorgu"
+        ]
+      },
+      "ornekler": [
+        "Alsancak'ta kahvaltı yeri"
+      ]
+    },
+    {
+      "kimlik": "yer.detay",
+      "ad": "Mekân detayı",
+      "aciklama": "Mekân ayrıntısı.",
+      "tur": "sunucu",
+      "uc": "GET /api/v1/places/:slug",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug"
+        ]
+      }
+    },
+    {
+      "kimlik": "urun.ara",
+      "ad": "Ürün ara",
+      "aciklama": "Partner ürünlerini listeler.",
+      "tur": "sunucu",
+      "uc": "GET /api/v1/products",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "sorgu": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sorgu"
+        ]
+      }
+    },
+    {
+      "kimlik": "urun.detay",
+      "ad": "Ürün detayı",
+      "aciklama": "Ürün ayrıntısı.",
+      "tur": "sunucu",
+      "uc": "GET /api/v1/products/:id",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "kimlik": "haber.ara",
+      "ad": "Haber ara",
+      "aciklama": "İzmir haberlerini listeler (ilçe/kategori).",
+      "tur": "sunucu",
+      "uc": "GET /api/v1/news",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "ilce": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ilce"
+        ]
+      },
+      "ornekler": [
+        "Karşıyaka'da bugün ne oldu"
+      ]
+    },
+    {
+      "kimlik": "hava.getir",
+      "ad": "Hava durumu",
+      "aciklama": "İzmir hava durumu.",
+      "tur": "sunucu",
+      "uc": "POST /api/tools/execute (weather_tool)",
+      "izin": "oku",
+      "ornekler": [
+        "Yarın Çeşme'de hava nasıl"
+      ]
+    },
+    {
+      "kimlik": "urun.talep_et",
+      "ad": "Ürün talep et",
+      "aciklama": "Üye adına ürün talebi gönderir (işletmeye gider).",
+      "tur": "sunucu",
+      "uc": "POST /api/v1/products/:id/request",
+      "izin": "onay",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mesaj": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "ornekler": [
+        "Bu tekne turu için talep gönder"
+      ]
+    },
+    {
+      "kimlik": "islem.olustur",
+      "ad": "İşlem talebi",
+      "aciklama": "Mekâna işlem/rezervasyon talebi açar.",
+      "tur": "sunucu",
+      "uc": "POST /api/v1/transactions",
+      "izin": "onay",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "placeSlug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "placeSlug"
+        ]
+      }
+    },
+    {
+      "kimlik": "favori.ekle",
+      "ad": "Favoriye ekle",
+      "aciklama": "Mekân/ürünü favorilere ekler.",
+      "tur": "sunucu",
+      "uc": "POST /api/me/favorites",
+      "izin": "yaz",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string"
+          },
+          "entityId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entityType"
+        ]
+      },
+      "ornekler": [
+        "Bunu favorilerime ekle"
+      ]
+    },
+    {
+      "kimlik": "favori.kaldir",
+      "ad": "Favoriden çıkar",
+      "aciklama": "Favoriden çıkarır.",
+      "tur": "sunucu",
+      "uc": "DELETE /api/me/favorites",
+      "izin": "yaz",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string"
+          },
+          "entityId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entityType"
+        ]
+      }
+    },
+    {
+      "kimlik": "koleksiyon.olustur",
+      "ad": "Koleksiyon oluştur",
+      "aciklama": "Yer koleksiyonu açar.",
+      "tur": "sunucu",
+      "uc": "POST /api/me/collections",
+      "izin": "yaz",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "ad": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ad"
+        ]
+      }
+    },
+    {
+      "kimlik": "destek.ac",
+      "ad": "Destek talebi aç",
+      "aciklama": "Destek talebi açar.",
+      "tur": "sunucu",
+      "uc": "POST /api/v1/support/cases",
+      "izin": "yaz",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject"
+        ]
+      },
+      "ornekler": [
+        "Hesabımla ilgili destek talebi aç"
+      ]
+    },
+    {
+      "kimlik": "yayinci.basvur",
+      "ad": "Yayıncı başvurusu",
+      "aciklama": "Haber yayıncısı olarak başvurur.",
+      "tur": "sunucu",
+      "uc": "POST /api/v1/news/publisher-applications",
+      "izin": "onay",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "ad": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ad"
+        ]
+      }
+    },
+    {
+      "kimlik": "haber_kaynagi.oner",
+      "ad": "Haber kaynağı öner",
+      "aciklama": "Yeni haber kaynağı önerir.",
+      "tur": "sunucu",
+      "uc": "POST /api/v1/news/source-suggestions",
+      "izin": "yaz",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "adres": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "adres"
+        ]
+      }
+    },
+    {
+      "kimlik": "admin.urun_onayla",
+      "ad": "Ürün onayla (admin)",
+      "aciklama": "Moderasyondaki ürünü onaylar.",
+      "tur": "sunucu",
+      "uc": "POST /api/v1/admin/products/:productId/approve",
+      "izin": "onay",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "kimlik": "admin.urun_reddet",
+      "ad": "Ürün reddet (admin)",
+      "aciklama": "Ürünü gerekçeyle reddeder.",
+      "tur": "sunucu",
+      "uc": "POST /api/v1/admin/products/:productId/reject",
+      "izin": "onay",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "gerekce": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "kimlik": "admin.partner_karar",
+      "ad": "Partner başvurusu kararı (admin)",
+      "aciklama": "Partner başvurusunu onaylar/reddeder.",
+      "tur": "sunucu",
+      "uc": "POST /api/admin/partner-applications/:id/{approve|reject}",
+      "izin": "onay",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "karar": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "kimlik": "admin.makale_durum",
+      "ad": "Makale durumu (admin)",
+      "aciklama": "Editör makalesinin durumunu değiştirir.",
+      "tur": "sunucu",
+      "uc": "POST /api/admin/articles/:id/status",
+      "izin": "onay",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "durum": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "kimlik": "admin.ozet",
+      "ad": "Yönetim özeti",
+      "aciklama": "Kullanıcı/makale/kampanya sayıları.",
+      "tur": "sunucu",
+      "uc": "GET /api/admin/dashboard",
+      "izin": "oku"
+    },
+    {
+      "kimlik": "hesap.sil",
+      "ad": "Hesabı sil",
+      "aciklama": "Üyenin hesabını ve kişisel verisini kalıcı olarak siler; yasal saklama gereken işlem kayıtları kimliksizleştirilir.",
+      "tur": "sunucu",
+      "uc": "DELETE /api/me/account",
+      "izin": "onay",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "onay": {
+            "type": "string",
+            "const": "HESABIMI SIL"
+          }
+        },
+        "required": [
+          "onay"
+        ]
+      },
+      "ornekler": [
+        "Hesabımı silmek istiyorum"
+      ]
+    },
+    {
+      "kimlik": "ses.dok",
+      "ad": "Sesli isteği yazıya dök",
+      "aciklama": "Baloncuğa uzun basınca ya da sohbetteki mikrofonla kaydedilen sesli isteği yazıya döker; metin yazılı istekle aynı Master AI akışına girer.",
+      "tur": "sunucu",
+      "uc": "POST /api/izmir-ai/ses/dokum",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "ses": {
+            "type": "string",
+            "description": "base64 ses"
+          },
+          "bicim": {
+            "type": "string",
+            "enum": [
+              "m4a",
+              "mp3",
+              "wav",
+              "aac",
+              "ogg"
+            ]
+          }
+        },
+        "required": [
+          "ses",
+          "bicim"
+        ]
+      },
+      "ornekler": [
+        "(basılı tut) Alsancak'ta kahvaltı için nereye gideyim?"
+      ]
+    },
+    {
+      "kimlik": "ses.seslendir",
+      "ad": "Yanıtı seslendir",
+      "aciklama": "AI yanıtını yalnız Nireya kadın ya da erkek sesiyle (eleven_v4) okur.",
+      "tur": "sunucu",
+      "uc": "POST /api/izmir-ai/ses/seslendir",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "metin": {
+            "type": "string"
+          },
+          "ses": {
+            "type": "string",
+            "enum": [
+              "kadin",
+              "erkek"
+            ]
+          }
+        },
+        "required": [
+          "metin"
+        ]
+      },
+      "ornekler": [
+        "Bunu sesli oku",
+        "Yanıtı dinle"
+      ]
+    },
+    {
+      "kimlik": "ses.tercih",
+      "ad": "Ses tercihini değiştir",
+      "aciklama": "Nireya kadın/erkek sesi arasında seçer; varsayılan kadın. Nirpax hesap alanı gelene kadar cihazda saklanır.",
+      "tur": "istemci",
+      "uc": "localStorage loveizmir.nireyaSes / AsyncStorage",
+      "izin": "oku",
+      "girdi": {
+        "type": "object",
+        "properties": {
+          "ses": {
+            "type": "string",
+            "enum": [
+              "kadin",
+              "erkek"
+            ]
+          }
+        },
+        "required": [
+          "ses"
+        ]
+      },
+      "ornekler": [
+        "Erkek sesle konuş",
+        "Kadın sesine geç"
+      ]
+    }
+  ],
+  "roller": [
+    {
+      "ad": "ziyaretci",
+      "eylemler": [
+        "sayfa.ac",
+        "harita.ac",
+        "whatsapp.hazirla",
+        "yer.ara",
+        "yer.detay",
+        "urun.ara",
+        "urun.detay",
+        "haber.ara",
+        "hava.getir",
+        "ses.dok",
+        "ses.seslendir",
+        "ses.tercih"
+      ]
+    },
+    {
+      "ad": "uye",
+      "eylemler": [
+        "sayfa.ac",
+        "harita.ac",
+        "whatsapp.hazirla",
+        "yer.ara",
+        "yer.detay",
+        "urun.ara",
+        "urun.detay",
+        "haber.ara",
+        "hava.getir",
+        "urun.talep_et",
+        "islem.olustur",
+        "favori.ekle",
+        "favori.kaldir",
+        "koleksiyon.olustur",
+        "destek.ac",
+        "yayinci.basvur",
+        "haber_kaynagi.oner",
+        "hesap.sil",
+        "ses.dok",
+        "ses.seslendir",
+        "ses.tercih"
+      ]
+    },
+    {
+      "ad": "admin",
+      "eylemler": [
+        "*"
+      ]
+    }
+  ],
+  "yasaklar": [
+    "Rezervasyon/ödeme yapıldı deme; AI yalnız talep açar ya da kullanıcıyı yönlendirir.",
+    "İşletme adı içeren tanıtım/övgü üretme (marka kuralı, 30-dikkat.md).",
+    "Doğrulanmamış haber, tarih ya da alıntı uydurma.",
+    "Kişisel veriyi (telefon, e-posta, AI hafızası) onaysız başka AI'a aktarma.",
+    "Sosyal medyaya (Instagram) otomatik paylaşım yapma."
+  ],
+  "servisler": [
+    "nirpax",
+    "nireya-api",
+    "nireya-ai"
+  ],
+  "nkos": {
+    "katalog": "0.1",
+    "profil": {
+      "alan": "tuketici",
+      "yuzeyler": [
+        "web",
+        "mobil",
+        "panel",
+        "backend"
+      ],
+      "yetenekler": [
+        "ai-sohbet",
+        "konum",
+        "hafiza",
+        "kisi-profili",
+        "hesap",
+        "bildirim",
+        "ai-ordusu",
+        "kisisellestirme",
+        "coklu-dil"
+      ]
+    },
+    "istisnalar": [],
+    "envanter": {
+      "kodSurumu": "0dfb9c9",
+      "uretildi": "2026-11-15",
+      "ekranlar": [
+        {
+          "kimlik": "ana",
+          "yuzey": "web",
+          "rota": "/",
+          "dosya": "artifacts/loveizmir-web/src/pages/home.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "rehber",
+          "yuzey": "web",
+          "rota": "/guide",
+          "dosya": "artifacts/loveizmir-web/src/pages/guide.tsx",
+          "yetenekler": [
+            "konum"
+          ],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "haberler",
+          "yuzey": "web",
+          "rota": "/news",
+          "dosya": "artifacts/loveizmir-web/src/pages/haber.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "yasam",
+          "yuzey": "web",
+          "rota": "/services",
+          "dosya": "artifacts/loveizmir-web/src/pages/services.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "mekan",
+          "yuzey": "web",
+          "rota": "/services/place/:slug",
+          "dosya": "artifacts/loveizmir-web/src/pages/place-detail.tsx",
+          "yetenekler": [
+            "konum"
+          ],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "pazar",
+          "yuzey": "web",
+          "rota": "/marketplace",
+          "dosya": "artifacts/loveizmir-web/src/pages/marketplace/index.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "ai",
+          "yuzey": "web",
+          "rota": "/ai",
+          "dosya": "artifacts/loveizmir-web/src/pages/ai.tsx",
+          "yetenekler": [
+            "ai-sohbet"
+          ],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "hesap",
+          "yuzey": "web",
+          "rota": "/account/*",
+          "dosya": "artifacts/loveizmir-web/src/components/account/AccountLayout.tsx",
+          "yetenekler": [
+            "hesap",
+            "kisi-profili",
+            "hafiza"
+          ],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "hesap-ayarlar",
+          "yuzey": "web",
+          "rota": "/account/settings",
+          "dosya": "artifacts/loveizmir-web/src/pages/account/settings.tsx",
+          "yetenekler": [
+            "hesap"
+          ],
+          "eylemler": [
+            "hesap.sil"
+          ],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "yayinci",
+          "yuzey": "web",
+          "rota": "/yayinci-paneli",
+          "dosya": "artifacts/loveizmir-web/src/pages/yayinci-paneli.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "partner",
+          "yuzey": "web",
+          "rota": "/partner",
+          "dosya": "artifacts/loveizmir-web/src/pages/partner/join.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "admin",
+          "yuzey": "panel",
+          "rota": "/admin",
+          "dosya": "artifacts/loveizmir-web/src/pages/admin.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "admin-urunler",
+          "yuzey": "panel",
+          "rota": "/admin/products",
+          "dosya": "artifacts/loveizmir-web/src/pages/admin-products.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "admin-islemler",
+          "yuzey": "panel",
+          "rota": "/admin/transactions",
+          "dosya": "artifacts/loveizmir-web/src/pages/admin-transactions.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "admin-haber",
+          "yuzey": "panel",
+          "rota": "/admin/news",
+          "dosya": "artifacts/loveizmir-web/src/pages/admin-news.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "admin-partner",
+          "yuzey": "panel",
+          "rota": "/admin/partners",
+          "dosya": "artifacts/loveizmir-web/src/pages/admin-partners.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "canli"
+        },
+        {
+          "kimlik": "m-ana",
+          "yuzey": "mobil",
+          "rota": "/(tabs)",
+          "dosya": "artifacts/loveizmir/app/(tabs)/index.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "yapim"
+        },
+        {
+          "kimlik": "m-rehber",
+          "yuzey": "mobil",
+          "rota": "/guide",
+          "dosya": "artifacts/loveizmir/app/(tabs)/guide.tsx",
+          "yetenekler": [
+            "konum"
+          ],
+          "eylemler": [],
+          "durum": "yapim"
+        },
+        {
+          "kimlik": "m-haber",
+          "yuzey": "mobil",
+          "rota": "/news",
+          "dosya": "artifacts/loveizmir/app/(tabs)/news.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "yapim"
+        },
+        {
+          "kimlik": "m-yasam",
+          "yuzey": "mobil",
+          "rota": "/life",
+          "dosya": "artifacts/loveizmir/app/(tabs)/life.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "yapim"
+        },
+        {
+          "kimlik": "m-sohbet",
+          "yuzey": "mobil",
+          "rota": "/chat",
+          "dosya": "artifacts/loveizmir/app/(tabs)/chat.tsx",
+          "yetenekler": [
+            "ai-sohbet"
+          ],
+          "eylemler": [],
+          "durum": "yapim"
+        },
+        {
+          "kimlik": "m-urun",
+          "yuzey": "mobil",
+          "rota": "/product/:productId",
+          "dosya": "artifacts/loveizmir/app/product/[productId].tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "yapim"
+        },
+        {
+          "kimlik": "m-profil",
+          "yuzey": "mobil",
+          "rota": "/profile",
+          "dosya": "artifacts/loveizmir/app/profile.tsx",
+          "yetenekler": [
+            "hesap",
+            "kisi-profili"
+          ],
+          "eylemler": [
+            "hesap.sil"
+          ],
+          "durum": "yapim"
+        },
+        {
+          "kimlik": "m-yayinci",
+          "yuzey": "mobil",
+          "rota": "/publisher/panel",
+          "dosya": "artifacts/loveizmir/app/publisher/panel.tsx",
+          "yetenekler": [],
+          "eylemler": [],
+          "durum": "yapim"
+        }
+      ],
+      "araclar": [
+        {
+          "kimlik": "sayfa.ac",
+          "katman": "arac",
+          "eylem": "sayfa.ac",
+          "yetki": "oku",
+          "kapsam": "proje",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "harita.ac",
+          "katman": "arac",
+          "eylem": "harita.ac",
+          "yetki": "oku",
+          "kapsam": "proje",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "whatsapp.hazirla",
+          "katman": "arac",
+          "eylem": "whatsapp.hazirla",
+          "yetki": "oku",
+          "kapsam": "proje",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "yer.ara",
+          "katman": "arac",
+          "eylem": "yer.ara",
+          "yetki": "oku",
+          "kapsam": "proje",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "yer.detay",
+          "katman": "arac",
+          "eylem": "yer.detay",
+          "yetki": "oku",
+          "kapsam": "proje",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "urun.ara",
+          "katman": "arac",
+          "eylem": "urun.ara",
+          "yetki": "oku",
+          "kapsam": "proje",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "urun.detay",
+          "katman": "arac",
+          "eylem": "urun.detay",
+          "yetki": "oku",
+          "kapsam": "proje",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "haber.ara",
+          "katman": "arac",
+          "eylem": "haber.ara",
+          "yetki": "oku",
+          "kapsam": "proje",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "hava.getir",
+          "katman": "arac",
+          "eylem": "hava.getir",
+          "yetki": "oku",
+          "kapsam": "proje",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "urun.talep_et",
+          "katman": "arac",
+          "eylem": "urun.talep_et",
+          "yetki": "onay",
+          "kapsam": "kisi",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "islem.olustur",
+          "katman": "arac",
+          "eylem": "islem.olustur",
+          "yetki": "onay",
+          "kapsam": "kisi",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "favori.ekle",
+          "katman": "arac",
+          "eylem": "favori.ekle",
+          "yetki": "yaz",
+          "kapsam": "kisi",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "favori.kaldir",
+          "katman": "arac",
+          "eylem": "favori.kaldir",
+          "yetki": "yaz",
+          "kapsam": "kisi",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "koleksiyon.olustur",
+          "katman": "arac",
+          "eylem": "koleksiyon.olustur",
+          "yetki": "yaz",
+          "kapsam": "kisi",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "destek.ac",
+          "katman": "arac",
+          "eylem": "destek.ac",
+          "yetki": "yaz",
+          "kapsam": "kisi",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "yayinci.basvur",
+          "katman": "arac",
+          "eylem": "yayinci.basvur",
+          "yetki": "onay",
+          "kapsam": "kisi",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "haber_kaynagi.oner",
+          "katman": "arac",
+          "eylem": "haber_kaynagi.oner",
+          "yetki": "yaz",
+          "kapsam": "kisi",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "admin.urun_onayla",
+          "katman": "arac",
+          "eylem": "admin.urun_onayla",
+          "yetki": "onay",
+          "kapsam": "kurum",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "admin.urun_reddet",
+          "katman": "arac",
+          "eylem": "admin.urun_reddet",
+          "yetki": "onay",
+          "kapsam": "kurum",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "admin.partner_karar",
+          "katman": "arac",
+          "eylem": "admin.partner_karar",
+          "yetki": "onay",
+          "kapsam": "kurum",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "admin.makale_durum",
+          "katman": "arac",
+          "eylem": "admin.makale_durum",
+          "yetki": "onay",
+          "kapsam": "kurum",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "admin.ozet",
+          "katman": "arac",
+          "eylem": "admin.ozet",
+          "yetki": "oku",
+          "kapsam": "kurum",
+          "durum": "CONTRACT_ONLY"
+        },
+        {
+          "kimlik": "hesap.sil",
+          "katman": "arac",
+          "eylem": "hesap.sil",
+          "yetki": "onay",
+          "kapsam": "kisi",
+          "durum": "NOT_CHECKED"
+        },
+        {
+          "kimlik": "master-ai",
+          "katman": "motor",
+          "durum": "LIVE"
+        },
+        {
+          "kimlik": "ai-hafiza",
+          "katman": "hafiza",
+          "durum": "CONTRACT_ONLY"
+        }
+      ]
+    },
+    "kimlik": {
+      "markaDosyasi": "markalar/loveizmir/marka.md",
+      "tokenDosyasi": "lib/loveizmir-brand/src/index.ts",
+      "logo": {
+        "dosya": "markalar/loveizmir/logo/loveizmir.png",
+        "kurallar": "markalar/loveizmir/marka.md"
+      },
+      "renkler": {
+        "birincil": "#0891b2",
+        "vurgu": "#ff6b6b",
+        "zemin": "#fdfaf5",
+        "metin": "#1a2332",
+        "hata": "#dc2626"
+      },
+      "tipografi": {
+        "aile": "Inter + Plus Jakarta Sans (web), Inter + Poppins (mobil)",
+        "lisans": "SIL Open Font License 1.1",
+        "kaynak": "Google Fonts / @expo-google-fonts"
+      },
+      "temalar": [
+        "acik",
+        "koyu"
+      ],
+      "azaltilmisHareket": true,
+      "sesTonu": "sıcak, İzmirli, kısa; kaynağı olmayan bilgi kesin söylenmez"
+    },
+    "dil": {
+      "varsayilan": "tr",
+      "diller": [
+        "tr",
+        "en"
+      ],
+      "altyapi": "LanguageContext (mobil), sayfa içi metin (web)",
+      "ceviriDizini": "artifacts/loveizmir/contexts/LanguageContext.tsx",
+      "eksikCeviri": "varsayilan-dile-don",
+      "rtl": false,
+      "saatDilimi": "sabit"
+    },
+    "baglantilar": {
+      "nirpax": {
+        "durum": "BLOCKED",
+        "gerekce": "Kod OIDC'ye hazır; canlıda NIREYA_AUTH_ISSUER_URL boş → /api/login 500 (15 Kas). Nirpax istemci kaydı + env onay kartı bekliyor.",
+        "tarih": "2026-11-15"
+      },
+      "niraihub": {
+        "durum": "NOT_CHECKED",
+        "gerekce": "NIRAIHUB_AI_CHAT_URL canlıda boş; AI sohbeti NirArmy Master çalışma alanından geçiyor. Doğrudan sağlayıcı çağrısı yok.",
+        "tarih": "2026-11-15"
+      },
+      "nirarmy": {
+        "durum": "LIVE",
+        "kanit": "artifacts/api-server/src/services/LoveIzmirAIGateway.ts → nirarmy.com/api/master-workspaces/<id>/chat; NIRARMY_BASE_URL canlıda dolu",
+        "tarih": "2026-11-15"
+      },
+      "nirpay": {
+        "durum": "GEREKSIZ",
+        "gerekce": "Ödeme alınmıyor; partner ürünleri talep/rezervasyon akışıyla, para hareketi yok.",
+        "tarih": "2026-11-15"
+      },
+      "nirconnect": {
+        "durum": "NOT_CHECKED",
+        "tarih": "2026-11-15"
+      },
+      "niracp": {
+        "durum": "GEREKSIZ",
+        "gerekce": "Ajanlar arası ticaret yok.",
+        "tarih": "2026-11-15"
+      }
+    },
+    "deneyim": {
+      "onboarding": {
+        "karar": "uygulanir",
+        "gerekce": "İlk girişte AI hafıza rızası ve tercih sorusu bağlamında istenir.",
+        "ekranlar": [
+          "hesap",
+          "m-profil"
+        ]
+      },
+      "geriDonus": {
+        "karar": "uygulanir",
+        "gerekce": "Günlük haber, hava ve etkinlik içeriği; bildirim tercihleri kişide.",
+        "ekranlar": [
+          "haberler",
+          "m-haber"
+        ]
+      },
+      "oyunlastirma": {
+        "karar": "uygulanmaz",
+        "gerekce": "Şehir rehberinde puan/rozet karar kalitesini bozmasın; LoveScore yalnız içerik eşleşmesi."
+      },
+      "sosyal": {
+        "karar": "uygulanmaz",
+        "gerekce": "Kişiler arası mesajlaşma yok; yorumlar henüz açılmadı."
+      },
+      "paylasim": {
+        "karar": "uygulanir",
+        "gerekce": "Mekân/rota WhatsApp ile paylaşılır (whatsapp.hazirla).",
+        "ekranlar": [
+          "mekan"
+        ]
+      },
+      "kisisellestirme": {
+        "karar": "uygulanir",
+        "gerekce": "Rızalı AI hafızası ve favoriler önerileri kişiselleştirir; kişi görür ve siler.",
+        "ekranlar": [
+          "hesap",
+          "ai"
+        ]
+      },
+      "hareket": {
+        "karar": "uygulanir",
+        "gerekce": "Sınırlı geçişler; prefers-reduced-motion (web index.css) ve reduceMotion (mobil MasterAiFab) uyulur."
+      },
+      "bildirim": {
+        "karar": "uygulanir",
+        "gerekce": "İşlem durumu ve tercihli içerik bildirimleri.",
+        "ekranlar": [
+          "hesap"
+        ]
+      }
+    },
+    "arastirma": {
+      "hedefKullanici": "İzmir'de yaşayan ve İzmir'i gezen, yer/etkinlik/haber arayan kişiler",
+      "sektor": "şehir rehberi ve yerel yaşam (tüketici)",
+      "pazarlar": [
+        "TR"
+      ],
+      "tarih": "2026-11-15",
+      "guven": "dusuk",
+      "rakipler": [
+        {
+          "ad": "Google Haritalar",
+          "tur": "alternatif",
+          "kaynak": {
+            "ref": "https://www.google.com/maps",
+            "tarih": "2026-11-15"
+          }
+        },
+        {
+          "ad": "Tripadvisor",
+          "tur": "dogrudan",
+          "kaynak": {
+            "ref": "https://www.tripadvisor.com.tr/Tourism-g298006-Izmir_Izmir_Province_Turkish_Aegean_Coast-Vacations.html",
+            "tarih": "2026-11-15"
+          }
+        },
+        {
+          "ad": "İzmir Büyükşehir Belediyesi mobil uygulamaları",
+          "tur": "ikame",
+          "kaynak": {
+            "ref": "https://www.izmir.bel.tr",
+            "tarih": "2026-11-15"
+          }
+        }
+      ],
+      "varsayimlar": [
+        {
+          "kimlik": "V1",
+          "ifade": "Kişi, İzmir'e özel tek bir AI rehberden mekân + haber + hava cevabını birlikte almak ister.",
+          "olcut": "AI sohbetinden sayfa/harita eylemine geçen oturum oranı",
+          "yolculuk": "ai_sohbet",
+          "durum": "test-edilmedi"
+        }
+      ]
+    },
+    "olcum": {
+      "metrikler": [
+        {
+          "ad": "aylik_aktif",
+          "tanim": "30 günde en az bir oturum açan kişi",
+          "tur": "benimseme",
+          "durum": "olculmedi",
+          "deger": null
+        },
+        {
+          "ad": "ai_eylem_orani",
+          "tanim": "AI cevabından eyleme (sayfa/harita/talep) geçen sohbet oranı",
+          "tur": "gorev-basarisi",
+          "durum": "olculmedi",
+          "deger": null
+        },
+        {
+          "ad": "ai_maliyet_kullanici",
+          "tanim": "Kullanıcı başına aylık AI maliyeti (NirArmy/NirAIHub)",
+          "tur": "maliyet",
+          "durum": "olculmedi",
+          "deger": null
+        }
+      ]
+    },
+    "maliyet": {
+      "senaryolar": [
+        {
+          "ad": "bugün",
+          "aktifKullanici": 100
+        },
+        {
+          "ad": "büyüme",
+          "aktifKullanici": 100000
+        },
+        {
+          "ad": "ölçek",
+          "aktifKullanici": 1000000
+        }
+      ],
+      "kullanim": [
+        {
+          "kalem": "barindirma.dokploy",
+          "birim": "ay",
+          "kullaniciBasinaAylik": 0,
+          "varsayim": "Ortak NireyaOS sunucusu; ölçekte yatay çoğaltma ve yönetilen Postgres ayrıca hesaplanır."
+        },
+        {
+          "kalem": "ai.sohbet",
+          "birim": "mesaj",
+          "kullaniciBasinaAylik": 20,
+          "varsayim": "Aktif kişi ayda ~20 AI mesajı (dakikada en çok 20 sınırı); birim fiyat NirAIHub fiyat tablosundan, bütçe işi NirAIHub'la ortak."
+        }
+      ],
+      "butceAylikUSD": 0,
+      "uyariOrani": 0.8
+    }
+  }
+}
