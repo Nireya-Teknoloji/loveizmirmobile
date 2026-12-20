@@ -13,13 +13,15 @@
       "bundleIdentifier": "com.nireya.loveizmir",
       "infoPlist": {
         "NSFaceIDUsageDescription": "Loveİzmir Face ID kullanmaz; oturumunu güvenle saklayan kitaplık bu açıklamayı ister."
-      }
+      },
+      "buildNumber": "2"
     },
     "android": {
       "package": "com.nireya.loveizmir",
       "permissions": [
         "android.permission.POST_NOTIFICATIONS"
-      ]
+      ],
+      "versionCode": 2
     },
     "web": {
       "favicon": "./assets/images/icon.png"
