@@ -3,6 +3,7 @@
     "name": "Loveİzmir",
     "slug": "loveizmir",
     "version": "1.0.0",
+    "description": "İzmir'i semt semt tanıyın, şehirde olan biteni takip edin. Keşfet, Rehber, İzmir Haber, Hizmetler ve Sohbet tek uygulamada. Gizlilik: https://loveizmir.com/gizlilik",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "loveizmir",
