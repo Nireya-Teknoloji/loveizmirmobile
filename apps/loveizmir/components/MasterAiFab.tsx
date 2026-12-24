@@ -1,8 +1,9 @@
 /**
  * Master AI baloncuğu (NKOS-AI-016, kurallar/master-ai-arayuz.md §3).
  *
- * Ana ekran dışındaki her ekranda sağ altta 56 pt; Nireya AI ikonu, etiket "Nireya AI".
- * Ana ekranda, sohbet açıkken ve klavye açıkken gizlidir.
+ * Sağ altta 56 pt; Nireya AI ikonu, etiket "Nireya AI".
+ * Sohbet açıkken ve klavye açıkken gizlidir. Ana ekranda merkezde bir AI girişi
+ * olmadığı için baloncuk orada da görünür; o giriş gelince ana ekranda gizlenir.
  * Dokun: sohbet. Basılı tut: sesli istek (bırakınca yazıya dökülür ve gönderilir,
  * yanıt seçili Nireya sesiyle okunur).
  */
@@ -33,7 +34,7 @@ import {
 } from "@/lib/nireyaSes";
 
 const BOYUT = 56;
-const SEKME_YOLLARI = ["/guide", "/news", "/life", "/chat"];
+const SEKME_YOLLARI = ["/", "/guide", "/news", "/life", "/chat"];
 
 type Durum = "bos" | "dinliyor" | "dokuyor" | "hata";
 
@@ -66,6 +67,7 @@ export function MasterAiFab() {
   const [durum, setDurum] = useState<Durum>("bos");
   const [sesAcik, setSesAcik] = useState(false);
   const kayitta = useRef(false);
+  const basili = useRef(false);
 
   useEffect(() => {
     void sesDurumuGetir().then((d) => setSesAcik(d.dokum));
@@ -77,9 +79,8 @@ export function MasterAiFab() {
     return () => clearTimeout(t);
   }, [durum]);
 
-  const anaEkran = !pathname || pathname === "/";
   const gizli =
-    anaEkran ||
+    !pathname ||
     isOpen ||
     klavyeAcik ||
     pathname.startsWith("/master-ai-widget");
@@ -92,13 +93,21 @@ export function MasterAiFab() {
 
   async function kayitBaslat() {
     if (!sesAcik || kayitta.current) return;
-    if (!(await mikrofonIzni())) {
+    basili.current = true;
+    try {
+      if (!(await mikrofonIzni())) {
+        setDurum("hata");
+        return;
+      }
+      await kayitIcinHazirla();
+      await recorder.prepareToRecordAsync();
+    } catch {
       setDurum("hata");
       return;
     }
+    // İzin penceresi ya da hazırlık sırasında parmak kalktıysa kayıt hiç başlamaz.
+    if (!basili.current) return;
     kayitta.current = true;
-    await kayitIcinHazirla();
-    await recorder.prepareToRecordAsync();
     recorder.record();
     setDurum("dinliyor");
     if (Platform.OS !== "web") {
@@ -107,6 +116,7 @@ export function MasterAiFab() {
   }
 
   async function kayitBitir() {
+    basili.current = false;
     if (!kayitta.current) return;
     kayitta.current = false;
     setDurum("dokuyor");
