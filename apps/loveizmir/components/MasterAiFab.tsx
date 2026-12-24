@@ -34,6 +34,7 @@ import {
 } from "@/lib/nireyaSes";
 
 const BOYUT = 56;
+const KENAR = 2;
 const SEKME_YOLLARI = ["/", "/guide", "/news", "/life", "/chat"];
 
 type Durum = "bos" | "dinliyor" | "dokuyor" | "hata";
@@ -180,11 +181,11 @@ export function MasterAiFab() {
             right: 16,
             bottom: alt,
             transform: [{ scale: durum === "dinliyor" ? 1.12 : pressed ? 0.94 : 1 }],
-            borderColor: durum === "dinliyor" ? "#ff5b04" : "transparent",
+            borderColor: durum === "dinliyor" ? "#ff5b04" : "#05070d",
           },
         ]}
       >
-        <NireyaAiIkon size={BOYUT} />
+        <NireyaAiIkon size={BOYUT - 2 * KENAR} />
         {durum === "dokuyor" ? (
           <View style={styles.yukleniyor}>
             <ActivityIndicator color="#fff" />
@@ -202,7 +203,8 @@ const styles = StyleSheet.create({
     height: BOYUT,
     borderRadius: BOYUT / 2,
     overflow: "hidden",
-    borderWidth: 2,
+    borderWidth: KENAR,
+    backgroundColor: "#05070d",
     shadowColor: "#000",
     shadowOpacity: 0.25,
     shadowRadius: 12,
