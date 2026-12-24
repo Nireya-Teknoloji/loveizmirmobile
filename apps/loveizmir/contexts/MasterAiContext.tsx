@@ -20,6 +20,7 @@ import {
   type LoveIzmirCard,
 } from "@/lib/loveizmirApi";
 import { useAuth } from "@/lib/auth";
+import { yanitiSeslendir } from "@/lib/nireyaSes";
 
 type WidgetStatus = {
   available: boolean;
@@ -72,7 +73,7 @@ export type OrchestrationStatus = {
 type MasterAiValue = {
   isOpen: boolean;
   open: (initial?: string) => void;
-  openAndSend: (text: string) => void;
+  openAndSend: (text: string, opts?: { sesli?: boolean }) => void;
   close: () => void;
   messages: MasterMsg[];
   loading: boolean;
@@ -174,7 +175,11 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
 
   const [pendingSend, setPendingSend] = useState<string | null>(null);
 
-  const openAndSend = useCallback((text: string) => {
+  // Sesli istekle gelen sorunun yanıtı seçili Nireya sesiyle okunur (NKOS-AI-017).
+  const sesliRef = useRef(false);
+
+  const openAndSend = useCallback((text: string, opts?: { sesli?: boolean }) => {
+    sesliRef.current = !!opts?.sesli;
     setIsOpen(true);
     setPendingSend(text);
   }, []);
@@ -284,6 +289,10 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
         };
         messagesRef.current = [...messagesRef.current, aiMsg];
         setMessages(messagesRef.current);
+        if (sesliRef.current) {
+          sesliRef.current = false;
+          void yanitiSeslendir(aiMsg.content).catch(() => undefined);
+        }
       } catch (e) {
         if (requestGeneration !== chatGenerationRef.current) return;
         setResponseState("unavailable");
