@@ -50,6 +50,17 @@ const PUBLIC_PRODUCT_TYPES = [
 ] as const;
 type PublicProductType = (typeof PUBLIC_PRODUCT_TYPES)[number];
 
+function cancellationLabel(mode: string) {
+  switch (mode) {
+    case "FLEXIBLE": return "product.cancellation.flexible";
+    case "MODERATE": return "product.cancellation.moderate";
+    case "STRICT": return "product.cancellation.strict";
+    case "NON_REFUNDABLE": return "product.cancellation.nonRefundable";
+    case "CUSTOM": return "product.cancellation.custom";
+    default: return "product.cancellation.unknown";
+  }
+}
+
 type PublicProductMedia = {
   id: string;
   mediaKind: "IMAGE" | "VIDEO" | "DOCUMENT";
@@ -662,12 +673,10 @@ export default function ProductDetailScreen() {
                 Fiyat: {product?.amountMinor ? `${(product.amountMinor / 100).toFixed(2)} ${product.currency}` : "Soruşturun"}
               </Text>
             </View>
-            {product?.cancellationPolicy && (
-              <>
-                {product.cancellationPolicy.customTr && (
-                  <Text style={[styles.customPolicy, { color: colors.mutedForeground }]}>{product.cancellationPolicy.customTr}</Text>
-                )}
-              </>
+            {product.cancellationPolicy && (
+              <Text style={[styles.customPolicy, { color: colors.mutedForeground }]}>
+                {product.cancellationPolicy.customTr?.trim() || t(cancellationLabel(product.cancellationPolicy.mode))}
+              </Text>
             )}
           </View>
         </View>}

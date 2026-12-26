@@ -13,7 +13,7 @@ import {
 const endpoint = "/api/listings/moderation";
 
 function useCatalog() {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
   const client = useQueryClient();
   const queryKey = [endpoint, user?.id];
   const moderation = useQuery({
@@ -42,8 +42,10 @@ function useCatalog() {
     car: useListings("car"),
     stay: useListings("stay"),
   };
+  // Only a confirmed guest can browse without a member's block list.
+  const blocked = !user && !isLoading ? [] : moderation.data;
   const items = (key: keyof typeof listings) =>
-    visibleListings(listings[key].items, moderation.data);
+    visibleListings(listings[key].items, blocked);
   const visible = rentalKeys.filter(
     (key) => places[key].items.length || items(key).length,
   );

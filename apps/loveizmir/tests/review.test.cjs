@@ -41,6 +41,7 @@ function screen(
     api = {},
     params = {},
     visible = [],
+    catalog,
     native = false,
     user = { id: "member" },
     login,
@@ -93,11 +94,11 @@ function screen(
     "expo-glass-effect": { isLiquidGlassAvailable: () => native },
     "@/hooks/useColors": { useColors: () => ({}) },
     "@/hooks/useServiceCatalog": {
-      useServiceCatalog: () => ({
+      useServiceCatalog: () => catalog ?? {
         visible,
         items: () => [],
         places: { boat: { items: [] } },
-      }),
+      },
     },
     "@/contexts/LanguageContext": {
       useLanguage: () => ({ language, t: (k) => i18n.translate(language, k) }),
@@ -314,7 +315,7 @@ test("only available service segments can be selected", () => {
   assert.equal(services.selectSegment("car", ["list"]), "list");
 });
 
-function productPage(status, user, login, save, request) {
+function productPage(status, { user, login, save, request, cancellationPolicy } = {}) {
   const product = {
     id: "private-id",
     titleTr: "Urla",
@@ -322,6 +323,7 @@ function productPage(status, user, login, save, request) {
     productType: "BOAT",
     amountMinor: 12300,
     currency: "TRY",
+    cancellationPolicy,
     cta: { enabled: true, status, reservationMode: "BUY_REQUEST" },
   };
   return screen("app/product/[productId].tsx", {
@@ -335,6 +337,27 @@ function productPage(status, user, login, save, request) {
     },
   }).render();
 }
+test("product details show readable cancellation terms when custom text is missing or blank", () => {
+  const render = (policy) =>
+    productPage("AVAILABLE", { cancellationPolicy: policy }).text;
+  for (const [mode, customTr, label] of [
+    ["FLEXIBLE", undefined, "Esnek"],
+    ["MODERATE", null, "Orta"],
+    ["STRICT", "", "Katı"],
+    ["NON_REFUNDABLE", "  ", "ücret iadesi yapılmaz"],
+    ["CUSTOM", null, "özel koşullar"],
+    ["UNKNOWN_MODE", null, "İptal koşullarını işletmeden"],
+  ]) {
+    const text = render({ mode, customTr });
+    assert.ok(text.includes(label), text);
+    assert.ok(!text.includes(mode));
+  }
+  const customTr = "Kalkıştan 24 saat öncesine kadar ücretsiz iptal.";
+  const text = render({ mode: "FLEXIBLE", customTr });
+  assert.ok(text.includes(customTr));
+  assert.doesNotMatch(text, /Esnek|FLEXIBLE/);
+  assert.doesNotMatch(render(null), /İptal/);
+});
 test("unavailable product has no purchase action, price or internal identifier", () => {
   const page = productPage("NOT_CONFIGURED");
   assert.ok(page.byId("favorite-btn"));
@@ -353,17 +376,15 @@ test("guest is routed to login and signed-in favorite and request actions use th
   let logins = 0,
     favorite,
     request;
-  const guest = productPage("AVAILABLE", null, () => logins++);
+  const guest = productPage("AVAILABLE", { user: null, login: () => logins++ });
   guest.byId("favorite-btn").onPress();
   guest.byId("product-cta-btn").onPress();
   assert.equal(logins, 2);
-  const member = productPage(
-    "AVAILABLE",
-    { id: "member" },
-    null,
-    (x) => (favorite = x),
-    (x) => (request = x),
-  );
+  const member = productPage("AVAILABLE", {
+    user: { id: "member" },
+    save: (x) => (favorite = x),
+    request: (x) => (request = x),
+  });
   member.byId("favorite-btn").onPress();
   member.byId("product-cta-btn").onPress();
   assert.deepEqual(favorite.data, {
@@ -442,6 +463,51 @@ test("voice availability requires HTTP success and boolean switches", async () =
     });
   }
 });
+function rentalCatalog(user, { isLoading = false, blocked } = {}) {
+  const listing = { id: "1", title: "Urla turu", provider: "Deniz", features: [] };
+  const { ServiceCatalogProvider } = load("hooks/useServiceCatalog.tsx", {
+    react: { createContext: () => ({ Provider: "Provider" }) },
+    "@/lib/auth": { useAuth: () => ({ user, isLoading }) },
+    "@/lib/serviceAvailability": services,
+    "@/contexts/ListingsContext": {
+      useListings: (cat) => ({ items: cat === "boat" ? [listing] : [] }),
+    },
+    "@/hooks/usePlaces": { usePlaces: () => ({ items: [] }) },
+    "@tanstack/react-query": {
+      useQueryClient: () => ({}),
+      useQuery: ({ enabled }) => {
+        assert.equal(enabled, !!user);
+        return { data: blocked };
+      },
+    },
+  });
+  return ServiceCatalogProvider({}).props.value;
+}
+
+test("guests see rental listings without a moderation query and sign in to report or block", () => {
+  const catalog = rentalCatalog(null);
+  assert.deepEqual(catalog.visible, ["boat"]);
+  let logins = 0;
+  const page = screen("app/(tabs)/life.tsx", {
+    catalog, user: null, login: () => logins++,
+  }).render();
+  assert.match(page.text, /Urla turu/);
+  for (const key of ["listing.report", "listing.block"]) {
+    const action = page.nodes.find((n) => n.type === "Pressable" &&
+      n.props.children?.props?.children === i18n.translate("tr", key));
+    action.props.onPress();
+  }
+  assert.equal(logins, 2);
+});
+
+test("rentals wait for session resolution and the signed-in member's block list", () => {
+  const member = { id: "member" };
+  assert.deepEqual(rentalCatalog(null, { isLoading: true }).visible, []);
+  assert.deepEqual(rentalCatalog(member).visible, []);
+  assert.deepEqual(rentalCatalog(member, { blocked: ["name:deniz"] }).visible, []);
+  assert.deepEqual(rentalCatalog(member, { blocked: [] }).visible, ["boat"]);
+});
+
 test("listings fail closed and blocking covers other listings from the same publisher", () => {
   const rows = [
     { publisherId: "1" },

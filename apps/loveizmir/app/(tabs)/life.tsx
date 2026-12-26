@@ -654,8 +654,13 @@ function ListingCard({
 }) {
   const { t } = useLanguage();
   const { moderate } = useServiceCatalog();
+  const { isAuthenticated, login } = useAuth();
   const [pending, setPending] = useState(false);
   const act = async (action: "report" | "block") => {
+    if (!isAuthenticated) {
+      void login();
+      return;
+    }
     setPending(true);
     try {
       await moderate(listing, action);
