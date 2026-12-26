@@ -1,6 +1,8 @@
+import { useLanguage } from "@/contexts/LanguageContext";
+import { canRequest } from "@/lib/serviceAvailability";
 import { Feather } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -308,7 +310,8 @@ export default function ProductDetailScreen() {
   const insets = useSafeAreaInsets();
   const { user, login } = useAuth();
   const queryClient = useQueryClient();
-  const { openAndSend } = useMasterAi();
+  const { t } = useLanguage();
+  const { openAndSend, canSend } = useMasterAi();
 
   const topInset = Platform.OS === "web" ? Math.max(insets.top, 67) : insets.top;
   const bottomInset = Platform.OS === "web" ? 24 : (insets.bottom || 0) + 16;
@@ -399,14 +402,14 @@ export default function ProductDetailScreen() {
 
   const cta = product?.cta;
   const isExternal = cta?.reservationMode === "EXTERNAL_BOOKING" || cta?.reservationMode === "WHATSAPP_ASSISTED";
-  const externalMissing = !!cta && isExternal && !cta.externalUrl && !cta.whatsappTarget;
-  const ctaDisabled = !cta?.enabled || requestStatus === "LOADING" || externalMissing || cta.status === "UNAVAILABLE";
+  const actionable = canRequest(cta);
+  const ctaDisabled = !actionable || requestStatus === "LOADING";
 
   const handleRequest = () => {
     if (!cta || ctaDisabled) return;
 
     if (isExternal) {
-      if (cta.externalUrl) {
+      if (cta.externalUrl?.match(/^https?:\/\/[^/\s]+/i)) {
         Linking.openURL(cta.externalUrl).catch(() => {
           Alert.alert("Hata", "Bağlantı açılamadı.");
         });
@@ -450,12 +453,12 @@ export default function ProductDetailScreen() {
 
   const handleAskAi = () => {
     if (!product) return;
-    const prompt = `[${product.titleTr || product.titleEn} (ID: ${productId})] ürünü hakkında bilgi ver. Müsaitliği ve iptal koşulları nedir?`;
+    const prompt = `${product.titleTr || product.titleEn} ürünü hakkında bilgi ver. Müsaitliği ve iptal koşulları nedir?`;
     openAndSend(prompt);
   };
 
   const ctaLabel = (() => {
-    if (!cta?.enabled || externalMissing || cta.status === "UNAVAILABLE") return "Mevcut Değil";
+    if (!cta || !actionable) return null;
     if (isExternal) return cta.whatsappTarget ? "WhatsApp ile Sor" : "Siteye Git";
     if (cta.reservationMode === "BUY_REQUEST") return "Satın Alma Talebi";
     if (cta.reservationMode === "RESERVE_REQUEST" || cta.reservationMode === "REQUEST_TO_BOOK") return "Rezervasyon Talebi";
@@ -525,6 +528,7 @@ export default function ProductDetailScreen() {
                   />
                 );
               }
+              if (!m.url) return null;
               // For VIDEO/DOCUMENT
               return (
                 <View key={m.id || idx} style={[styles.center, { width: windowWidth, height: 250, backgroundColor: colors.secondary }]}>
@@ -557,16 +561,6 @@ export default function ProductDetailScreen() {
         <View style={styles.section}>
           <Text style={[styles.title, { color: colors.foreground }]}>{product.titleTr || product.titleEn}</Text>
           <Text style={[styles.businessName, { color: colors.aegeanDeep }]}>{product.businessName}</Text>
-          <View style={styles.tagRow}>
-            <View style={[styles.tag, { backgroundColor: colors.secondary }]}>
-              <Text style={[styles.tagText, { color: colors.accent }]}>{product.productType}</Text>
-            </View>
-            {!!product.category && (
-              <View style={[styles.tag, { backgroundColor: colors.secondary }]}>
-                <Text style={[styles.tagText, { color: colors.accent }]}>{product.category}</Text>
-              </View>
-            )}
-          </View>
         </View>
 
         {/* Description */}
@@ -639,9 +633,8 @@ export default function ProductDetailScreen() {
                 {product.detail.developer !== null && <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Geliştirici: {product.detail.developer}</Text>}
                 <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Birimler: {product.detail.unitTypes.join(", ") || "Belirtilmemiş"}</Text>
                 {product.detail.deliveryDate !== null && <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Teslim: {product.detail.deliveryDate}</Text>}
-                {product.detail.priceFromMinor !== null && <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Başlangıç Fiyatı: {(product.detail.priceFromMinor / 100).toFixed(2)}</Text>}
-                {product.detail.priceToMinor !== null && <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Üst Fiyat: {(product.detail.priceToMinor / 100).toFixed(2)}</Text>}
-                {product.detail.brochureMediaId !== null && <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Broşür: {product.detail.brochureMediaId}</Text>}
+                {actionable && product.detail.priceFromMinor !== null && <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Başlangıç Fiyatı: {(product.detail.priceFromMinor / 100).toFixed(2)}</Text>}
+                {actionable && product.detail.priceToMinor !== null && <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Üst Fiyat: {(product.detail.priceToMinor / 100).toFixed(2)}</Text>}
                 {product.detail.salesOffice !== null && <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Satış Ofisi: {product.detail.salesOffice}</Text>}
                 {product.detail.projectStatus !== null && <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Proje Durumu: {product.detail.projectStatus}</Text>}
                 {product.detail.leadMode !== null && <Text style={[styles.detailItem, { color: colors.mutedForeground }]}>Satış Modu: {product.detail.leadMode}</Text>}
@@ -660,39 +653,33 @@ export default function ProductDetailScreen() {
         )}
 
         {/* Pricing & Policy */}
-        <View style={styles.section}>
+        {actionable && <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Fiyat & Politika</Text>
           <View style={[styles.policyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.policyRow}>
               <Feather name="credit-card" size={16} color={colors.mutedForeground} />
               <Text style={[styles.policyText, { color: colors.foreground }]}>
-                Fiyat: {product?.amountMinor ? `${(product.amountMinor / 100).toFixed(2)} ${product.currency}` : "Soruşturun"} {product?.priceMode ? `(${product.priceMode})` : ""}
+                Fiyat: {product?.amountMinor ? `${(product.amountMinor / 100).toFixed(2)} ${product.currency}` : "Soruşturun"}
               </Text>
             </View>
             {product?.cancellationPolicy && (
               <>
-                <View style={styles.policyRow}>
-                  <Feather name="shield" size={16} color={colors.mutedForeground} />
-                  <Text style={[styles.policyText, { color: colors.foreground }]}>
-                    İptal Politikası: {product.cancellationPolicy.mode}
-                  </Text>
-                </View>
                 {product.cancellationPolicy.customTr && (
                   <Text style={[styles.customPolicy, { color: colors.mutedForeground }]}>{product.cancellationPolicy.customTr}</Text>
                 )}
               </>
             )}
           </View>
-        </View>
+        </View>}
 
         {/* Availability */}
-        {availabilityLoading && (
+        {actionable && availabilityLoading && (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Müsaitlik Durumu</Text>
             <ActivityIndicator color={colors.accent} />
           </View>
         )}
-        {availability && (
+        {actionable && availability && availability.status !== "NOT_CONFIGURED" && (
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Müsaitlik Durumu</Text>
             <View style={[styles.policyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -721,16 +708,16 @@ export default function ProductDetailScreen() {
       </ScrollView>
 
       {/* Floating Action Bar */}
-      <View style={[styles.fab, { paddingBottom: bottomInset, backgroundColor: colors.card, borderTopColor: colors.border }]}>
-        <Pressable
+      {(actionable || canSend) && <View style={[styles.fab, { paddingBottom: bottomInset, backgroundColor: colors.card, borderTopColor: colors.border }]}>
+        {canSend && <Pressable
           testID="ask-ai-btn"
           onPress={handleAskAi}
           style={[styles.aiBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
         >
           <HeartLogo size={16} />
-          <Text style={[styles.aiBtnText, { color: colors.foreground }]}>Sor</Text>
-        </Pressable>
-        <Pressable
+          <Text style={[styles.aiBtnText, { color: colors.foreground }]}>{t("product.ask")}</Text>
+        </Pressable>}
+        {actionable && <Pressable
           testID="product-cta-btn"
           onPress={handleRequest}
           disabled={ctaDisabled}
@@ -746,8 +733,8 @@ export default function ProductDetailScreen() {
               {ctaLabel}
             </Text>
           )}
-        </Pressable>
-      </View>
+        </Pressable>}
+      </View>}
       </View>
     </>
   );

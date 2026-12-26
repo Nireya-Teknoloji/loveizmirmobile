@@ -361,30 +361,9 @@ function OnboardingCard({
       <Text style={[styles.cardTitle, { color: colors.foreground }]}>
         Başvuru ilerlemesi
       </Text>
-      <InfoLine
-        colors={colors}
-        label="Mevcut adım"
-        value={account.currentStep}
-      />
       <Text style={[styles.progressText, { color: colors.accent }]}>
         {account.completedSteps.length} adım tamamlandı
       </Text>
-      {account.completedSteps.length ? (
-        <View style={styles.steps}>
-          {account.completedSteps.map((step) => (
-            <View key={step} style={styles.step}>
-              <Feather name="check-circle" size={15} color={colors.accent} />
-              <Text style={[styles.stepText, { color: colors.foreground }]}>
-                {step}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : (
-        <Text style={[styles.body, { color: colors.mutedForeground }]}>
-          Henüz tamamlanan bir adım yok.
-        </Text>
-      )}
       <View style={[styles.webNotice, { backgroundColor: colors.secondary }]}>
         <Feather name="monitor" size={18} color={colors.accent} />
         <Text style={[styles.webNoticeText, { color: colors.foreground }]}>
@@ -411,12 +390,6 @@ function ActiveOverview({
     ["Mesajlar", data.counts.messages],
     ["Profil görüntüleme", data.counts.profileViews],
   ];
-  const providers: [string, string][] = [
-    ["Plan", data.providers.plan],
-    ["Doğrulama", data.providers.verification],
-    ["Kanıt depolama", data.providers.evidenceStorage],
-  ];
-
   return (
     <>
       <View
@@ -440,9 +413,6 @@ function ActiveOverview({
                 >
                   {business.name}
                 </Text>
-                <Text style={[styles.body, { color: colors.mutedForeground }]}>
-                  {business.category} · {business.role}
-                </Text>
               </View>
             </View>
           ))
@@ -462,7 +432,7 @@ function ActiveOverview({
           Panel özeti
         </Text>
         <View style={styles.countGrid}>
-          {countItems.map(([label, value]) => (
+          {countItems.filter(([, value]) => value != null).map(([label, value]) => (
             <View
               key={label}
               style={[styles.countBox, { backgroundColor: colors.secondary }]}
@@ -478,19 +448,6 @@ function ActiveOverview({
             </View>
           ))}
         </View>
-        <Text style={[styles.subheading, { color: colors.foreground }]}>
-          Sağlayıcı yetenekleri
-        </Text>
-        {providers.map(([label, value]) => (
-          <InfoLine
-            key={label}
-            colors={colors}
-            label={label}
-            value={
-              !value || value === "NOT_CONFIGURED" ? "Kullanılamıyor" : value
-            }
-          />
-        ))}
       </View>
     </>
   );

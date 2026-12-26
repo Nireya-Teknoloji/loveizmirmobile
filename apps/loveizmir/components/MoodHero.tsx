@@ -1,13 +1,14 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useIzmirPulse } from "@/hooks/useIzmirPulse";
-import { useColors } from "@/hooks/useColors";
-import { CANONICAL_SLOGAN, LIVING_CITY_COPY } from "@/lib/brand";
-import { weatherEmoji, weatherLabel } from "@/lib/weather";
+import { BRAND_COPY } from "@/lib/brand";
+import { weatherEmoji } from "@/lib/weather";
 
 export function MoodHero() {
+  const { t, language } = useLanguage();
   const { mood, weather } = useIzmirPulse();
 
   return (
@@ -24,7 +25,7 @@ export function MoodHero() {
             <View style={styles.livePill}>
               <View style={styles.liveDot} />
               <Text style={styles.livePillText}>
-                İZMİR ŞU AN · {mood.energy.toUpperCase()}
+                {t("home.now")}
               </Text>
             </View>
             {weather && (
@@ -33,17 +34,16 @@ export function MoodHero() {
                   {weatherEmoji(weather.weatherCode, weather.isDay)}
                 </Text>
                 <Text style={styles.weatherText}>
-                  {Math.round(weather.temperatureC)}° ·{" "}
-                  {weatherLabel(weather.weatherCode)}
+                  {Math.round(weather.temperatureC)}°C
                 </Text>
               </View>
             )}
           </View>
 
           <Text style={styles.bigEmoji}>{mood.emoji}</Text>
-          <Text style={styles.greeting}>{mood.greeting}</Text>
-          <Text style={styles.slogan}>{CANONICAL_SLOGAN}</Text>
-          <Text style={styles.oneLiner}>{LIVING_CITY_COPY}</Text>
+          <Text style={styles.greeting}>{t(`mood.${mood.vibe}`)}</Text>
+          <Text style={styles.slogan}>{t("home.slogan")}</Text>
+          <Text style={styles.oneLiner}>{BRAND_COPY(language === "en" ? "en" : "tr").livingCity}</Text>
         </View>
       </View>
     </View>

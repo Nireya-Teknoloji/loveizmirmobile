@@ -1,7 +1,8 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   Platform,
@@ -30,38 +31,40 @@ type TabKey =
   | "mustdo"
   | "art";
 
-const TABS: { key: TabKey; label: string; en: string }[] = [
-  { key: "map", label: "Harita", en: "Map" },
-  { key: "curated", label: "Geziler", en: "Curated" },
-  { key: "arrival", label: "Varış", en: "Arrival" },
-  { key: "tours", label: "Turlar", en: "Tours" },
-  { key: "districts", label: "İlçeler", en: "Nearby" },
-  { key: "mustdo", label: "Meşhur", en: "Must Do" },
-  { key: "art", label: "Sanat", en: "Art" },
+const TABS: { key: TabKey }[] = [
+  { key: "map" },
+  { key: "curated" },
+  { key: "arrival" },
+  { key: "tours" },
+  { key: "districts" },
+  { key: "mustdo" },
+  { key: "art" },
 ];
 
 export default function GuideScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { t: translate, language } = useLanguage();
+  const params = useLocalSearchParams<{ tab?: string }>();
   const [tab, setTab] = useState<TabKey>("map");
+  React.useEffect(() => {
+    if (params.tab === "arrival" || params.tab === "tours") setTab(params.tab);
+  }, [params.tab]);
 
   const bottomInset = Platform.OS === "web" ? 120 : (insets.bottom || 0) + 100;
-
-  const askAi = (question: string) => {
-    // legacy disabled, use FAB
-  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScreenHeader
-        title="Rehber"
-        titleEn="Your İzmir Travel Guide"
-        subtitle="Havaalanından otantik köylere — İzmir'i baştan sona keşfet."
+        title={translate("tab.guide")}
+        titleEn={translate("guide.header")}
+        subtitle={translate("guide.subtitle")}
       />
 
       <ScrollView
         horizontal
+        style={{ flexGrow: 0 }}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.tabRow}
       >
@@ -72,7 +75,7 @@ export default function GuideScreen() {
               key={t.key}
               onPress={() => setTab(t.key)}
               accessibilityRole="tab"
-              accessibilityLabel={`${t.label}, ${t.en}`}
+              accessibilityLabel={translate(`category.${t.key}`)}
               accessibilityState={{ selected: active }}
               style={[
                 styles.tabChip,
@@ -88,7 +91,7 @@ export default function GuideScreen() {
                   { color: active ? "#fff" : colors.foreground },
                 ]}
               >
-                {t.label}
+                {translate(`category.${t.key}`)}
               </Text>
             </Pressable>
           );
@@ -102,9 +105,9 @@ export default function GuideScreen() {
         {tab === "map" && (
           <>
             <SectionHeader
-              kicker="İzmir Map"
-              title="İzmir'i haritada keşfet"
-              subtitle="Pinlere dokun, mekan hakkında AI'ya sor."
+              kicker={translate("category.map")}
+              title={translate("guide.map")}
+              subtitle={translate("guide.mapSub")}
             />
             <InteractiveMap height={520} />
           </>
@@ -113,9 +116,9 @@ export default function GuideScreen() {
         {tab === "curated" && (
           <>
             <SectionHeader
-              kicker="Curated Trips"
-              title="Küratöryel İzmir gezileri"
-              subtitle="Gurme, sanat, spor ve tarih rotaları — saatlik akış ve ipuçlarıyla."
+              kicker={translate("category.curated")}
+              title={translate("guide.curated")}
+              subtitle={translate("guide.curatedSub")}
             />
             <CuratedTrips />
           </>
@@ -129,9 +132,9 @@ export default function GuideScreen() {
               contentFit="cover"
             />
             <SectionHeader
-              kicker="Arrival & Transport"
-              title="İzmir'e nasıl ulaşırsın?"
-              subtitle="Havalimanı, tren, otobüs, vapur — tüm giriş noktaları."
+              kicker={translate("category.arrival")}
+              title={translate("guide.arrival")}
+              subtitle={translate("guide.arrivalSub")}
             />
             <View style={styles.col}>
               {TRANSPORT.map((t) => (
@@ -162,7 +165,7 @@ export default function GuideScreen() {
                             { color: colors.foreground },
                           ]}
                         >
-                          {t.title}
+                          {language === "en" ? t.titleEn : t.title}
                         </Text>
                         {t.code ? (
                           <View
@@ -175,14 +178,6 @@ export default function GuideScreen() {
                           </View>
                         ) : null}
                       </View>
-                      <Text
-                        style={[
-                          styles.cardEn,
-                          { color: colors.mutedForeground },
-                        ]}
-                      >
-                        {t.titleEn}
-                      </Text>
                     </View>
                   </View>
                   <Text style={[styles.body, { color: colors.foreground }]}>
@@ -216,9 +211,9 @@ export default function GuideScreen() {
         {tab === "tours" && (
           <>
             <SectionHeader
-              kicker="Curated Tours"
-              title="Tercih edilen turlar"
-              subtitle="Yarım gün, tam gün ve çoklu durak rotaları."
+              kicker={translate("category.tours")}
+              title={translate("guide.tours")}
+              subtitle={translate("guide.toursSub")}
             />
             <View style={styles.col}>
               {TOURS.map((t) => (
@@ -289,9 +284,9 @@ export default function GuideScreen() {
         {tab === "districts" && (
           <>
             <SectionHeader
-              kicker="Around İzmir"
-              title="Yakındaki turistik ilçeler"
-              subtitle="Bir günlük kaçamaktan haftalık tatile uzanan rotalar."
+              kicker={translate("category.districts")}
+              title={translate("guide.districts")}
+              subtitle={translate("guide.districtsSub")}
             />
             <View style={styles.col}>
               {DISTRICTS.map((d) => (
@@ -329,15 +324,10 @@ export default function GuideScreen() {
                           { color: colors.foreground, flex: 1 },
                         ]}
                       >
-                        {d.title}
+                        {language === "en" ? d.titleEn : d.title}
                       </Text>
                       <HeartLogo size={16} />
                     </View>
-                    <Text
-                      style={[styles.cardEn, { color: colors.mutedForeground }]}
-                    >
-                      {d.titleEn}
-                    </Text>
                     <Text
                       style={[
                         styles.body,
@@ -373,9 +363,9 @@ export default function GuideScreen() {
         {tab === "mustdo" && (
           <>
             <SectionHeader
-              kicker="Famous & Must Do"
-              title="İzmir'in meşhurları"
-              subtitle="Bir kez deneyince unutamayacağın şeyler."
+              kicker={translate("category.mustdo")}
+              title={translate("guide.mustdo")}
+              subtitle={translate("guide.mustdoSub")}
             />
             <View style={[styles.col, { paddingHorizontal: 20 }]}>
               {MUST_DO.map((m) => (
@@ -416,9 +406,9 @@ export default function GuideScreen() {
               contentFit="cover"
             />
             <SectionHeader
-              kicker="Art & Culture"
-              title="Sanatsal yerler"
-              subtitle="Müze, galeri, festival ve performans mekanları."
+              kicker={translate("category.art")}
+              title={translate("guide.art")}
+              subtitle={translate("guide.artSub")}
             />
             <View style={[styles.col, { paddingHorizontal: 20 }]}>
               {ART_SPOTS.map((a) => (

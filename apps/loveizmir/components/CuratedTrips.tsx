@@ -1,9 +1,8 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { HeartLogo } from "@/components/HeartLogo";
 import { useColors } from "@/hooks/useColors";
 import {
   CURATED_CATEGORIES,
@@ -13,7 +12,7 @@ import {
 
 export function CuratedTrips() {
   const colors = useColors();
-  const router = useRouter();
+  const { language } = useLanguage();
   const [activeCat, setActiveCat] = useState<CuratedCategory["id"]>("gurme");
   const [openTrip, setOpenTrip] = useState<string | null>(null);
 
@@ -115,15 +114,7 @@ export function CuratedTrips() {
                 <Text style={styles.emojiBig}>{trip.emoji}</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.cardTitle, { color: colors.foreground }]}>
-                    {trip.title}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.cardEn,
-                      { color: colors.mutedForeground },
-                    ]}
-                  >
-                    {trip.titleEn}
+                    {language === "en" ? trip.titleEn : trip.title}
                   </Text>
                   <View style={styles.metaRow}>
                     <View

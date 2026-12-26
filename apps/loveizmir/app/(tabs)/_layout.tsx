@@ -1,3 +1,6 @@
+import { ServiceCatalogProvider } from "@/hooks/useServiceCatalog";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useNews } from "@/contexts/NewsContext";
 import { BlurView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Tabs } from "expo-router";
@@ -12,6 +15,8 @@ import { useColors } from "@/hooks/useColors";
 
 function NativeTabLayout() {
   const colors = useColors();
+  const { t } = useLanguage();
+  const { available } = useNews();
   const { isDark } = useTheme();
 
   return (
@@ -32,19 +37,19 @@ function NativeTabLayout() {
     >
       <NativeTabs.Trigger name="index">
         <Icon sf={{ default: "sun.max", selected: "sun.max.fill" }} />
-        <Label>Keşfet</Label>
+        <Label>{t("tab.discover")}</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="guide">
         <Icon sf={{ default: "map", selected: "map.fill" }} />
-        <Label>Rehber</Label>
+        <Label>{t("tab.guide")}</Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="news">
+      <NativeTabs.Trigger name="news" hidden={!available}>
         <Icon sf={{ default: "newspaper", selected: "newspaper.fill" }} />
-        <Label>İzmir Haber</Label>
+        <Label>{t("tab.news")}</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="life">
         <Icon sf={{ default: "bag", selected: "bag.fill" }} />
-        <Label>Hizmetler</Label>
+        <Label>{t("tab.services")}</Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );
@@ -52,6 +57,8 @@ function NativeTabLayout() {
 
 function ClassicTabLayout() {
   const colors = useColors();
+  const { t } = useLanguage();
+  const { available } = useNews();
   const { isDark } = useTheme();
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
@@ -92,7 +99,7 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Keşfet",
+          title: t("tab.discover"),
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="sun.max.fill" tintColor={color} size={24} />
@@ -104,7 +111,7 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="guide"
         options={{
-          title: "Rehber",
+          title: t("tab.guide"),
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="map.fill" tintColor={color} size={24} />
@@ -116,7 +123,8 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="news"
         options={{
-          title: "İzmir Haber",
+          href: available ? "/news" : null,
+          title: t("tab.news"),
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="newspaper.fill" tintColor={color} size={24} />
@@ -128,7 +136,7 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="life"
         options={{
-          title: "Hizmetler",
+          title: t("tab.services"),
           tabBarIcon: ({ color }) =>
             isIOS ? (
               <SymbolView name="bag.fill" tintColor={color} size={24} />
@@ -143,8 +151,9 @@ function ClassicTabLayout() {
 }
 
 export default function TabLayout() {
-  if (isLiquidGlassAvailable()) {
-    return <NativeTabLayout />;
-  }
-  return <ClassicTabLayout />;
+  return (
+    <ServiceCatalogProvider>
+      {isLiquidGlassAvailable() ? <NativeTabLayout /> : <ClassicTabLayout />}
+    </ServiceCatalogProvider>
+  );
 }

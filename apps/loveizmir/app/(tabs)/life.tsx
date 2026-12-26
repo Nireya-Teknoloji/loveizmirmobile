@@ -1,5 +1,7 @@
+import { useServiceCatalog } from "@/hooks/useServiceCatalog";
+import { canRequest, selectSegment, type Segment as SegKey } from "@/lib/serviceAvailability";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Feather } from "@expo/vector-icons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -7,6 +9,7 @@ import * as WebBrowser from "expo-web-browser";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -28,16 +31,12 @@ import {
 } from "@/contexts/ListingsContext";
 import { PlaceCard } from "@/components/PlaceCard";
 import { useAiSuggestions } from "@/hooks/useAiSuggestions";
-import { usePlaces, type PlaceCategory } from "@/hooks/usePlaces";
 import { apiFetch, getApiBase } from "@/lib/apiClient";
 import { useAuth } from "@/lib/auth";
 import { friendlyMessage } from "@/lib/friendlyError";
-import { MEDICAL, PROPERTIES } from "@/lib/data";
 import { LISTING_CATEGORIES, type ListingCategory } from "@/lib/services";
 import { useColors } from "@/hooks/useColors";
 import { useListMarketplaceProducts } from "@workspace/api-client-react";
-
-type SegKey = "marketplace" | "boat" | "car" | "stay" | "medical" | "estate" | "list";
 
 const MARKETPLACE_PRODUCT_TYPES = [
   "RESTAURANT", "HOTEL", "VILLA", "BOAT", "YACHT", "MARINA", "BEACH",
@@ -59,6 +58,7 @@ type MarketplaceListProduct = {
   priceMode?: string | null;
   amountMinor?: number | null;
   currency?: string | null;
+  cta?: Parameters<typeof canRequest>[0];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -82,7 +82,7 @@ function isMarketplaceListProduct(value: unknown): value is MarketplaceListProdu
     isMarketplaceProductType(value.productType) &&
     isOptionalString(value.titleTr) &&
     isOptionalString(value.titleEn) &&
-    (typeof value.titleTr === "string" || typeof value.titleEn === "string") &&
+    (!!value.titleTr?.trim() || !!value.titleEn?.trim()) &&
     isOptionalString(value.primaryMediaId) &&
     isOptionalString(value.category) &&
     isOptionalString(value.descriptionTr) &&
@@ -90,7 +90,11 @@ function isMarketplaceListProduct(value: unknown): value is MarketplaceListProdu
     (value.amountMinor === undefined ||
       value.amountMinor === null ||
       typeof value.amountMinor === "number") &&
-    isOptionalString(value.currency)
+    isOptionalString(value.currency) &&
+    (value.cta == null || (isRecord(value.cta) &&
+      typeof value.cta.enabled === "boolean" && typeof value.cta.status === "string" &&
+      typeof value.cta.reservationMode === "string" &&
+      isOptionalString(value.cta.externalUrl) && isOptionalString(value.cta.whatsappTarget)))
   );
 }
 
@@ -100,7 +104,7 @@ function parseMarketplaceListEnvelope(value: unknown): MarketplaceListProduct[] 
   }
   if (value.error !== null || !isRecord(value.meta)) return null;
   return value.data.items.every(isMarketplaceListProduct)
-    ? value.data.items
+    ? value.data.items.filter((item) => !("cta" in item) || canRequest(item.cta))
     : null;
 }
 
@@ -118,57 +122,71 @@ function resolvePublicMediaUrl(url: string): string {
 
 const SEGMENTS: {
   key: SegKey;
-  label: string;
-  en: string;
   icon: keyof typeof Feather.glyphMap;
 }[] = [
-  { key: "marketplace", label: "Pazar", en: "Market", icon: "shopping-bag" },
-  { key: "boat", label: "Tekne", en: "Boat", icon: "anchor" },
-  { key: "car", label: "Araç", en: "Car", icon: "truck" },
-  { key: "stay", label: "Konaklama", en: "Stay", icon: "home" },
-  { key: "medical", label: "Sağlık", en: "Medical", icon: "heart" },
-  { key: "estate", label: "Emlak", en: "Estate", icon: "key" },
-  { key: "list", label: "İlan Ver", en: "List", icon: "plus-circle" },
+  { key: "marketplace", icon: "shopping-bag" },
+  { key: "boat", icon: "anchor" },
+  { key: "car", icon: "truck" },
+  { key: "stay", icon: "home" },
+  { key: "medical", icon: "heart" },
+  { key: "estate", icon: "key" },
+  { key: "list", icon: "plus-circle" },
 ];
 
-const SEG_KEYS: SegKey[] = ["marketplace", "boat", "car", "stay", "medical", "estate", "list"];
+function hasProducts(response: unknown) {
+  return !!parseMarketplaceListEnvelope(response)?.length;
+}
 
 export default function ServicesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const router = useRouter();
+  const { t } = useLanguage();
+  const { visible } = useServiceCatalog();
   const params = useLocalSearchParams<{ seg?: string }>();
-  const initialSeg: SegKey = SEG_KEYS.includes(params.seg as SegKey)
-    ? (params.seg as SegKey)
-    : "marketplace";
-  const [seg, setSeg] = useState<SegKey>(initialSeg);
+  const [selected, setSeg] = useState<string | undefined>(params.seg);
+  useEffect(() => setSeg(params.seg), [params.seg]);
 
-  useEffect(() => {
-    if (params.seg && SEG_KEYS.includes(params.seg as SegKey)) {
-      setSeg(params.seg as SegKey);
+  const market = useListMarketplaceProducts();
+  const medical = [
+    useListMarketplaceProducts(marketplaceParams("HEALTH_SERVICE")),
+    useListMarketplaceProducts(marketplaceParams("DENTAL")),
+    useListMarketplaceProducts(marketplaceParams("HAIR_TRANSPLANT")),
+  ];
+  const estate = [
+    useListMarketplaceProducts(marketplaceParams("PROPERTY")),
+    useListMarketplaceProducts(marketplaceParams("REAL_ESTATE_PROJECT")),
+    useListMarketplaceProducts(marketplaceParams("DEVELOPER_SERVICE")),
+  ];
+  const segments = SEGMENTS.filter(({ key }) => {
+    switch (key) {
+      case "marketplace": return hasProducts(market.data);
+      case "medical": return medical.some((q) => hasProducts(q.data));
+      case "estate": return estate.some((q) => hasProducts(q.data));
+      case "list": return true;
+      default: return visible.includes(key);
     }
-  }, [params.seg]);
+  });
+  const seg = selectSegment(selected, segments.map((s) => s.key));
+  const resolving = seg === "list" && selected !== "list" &&
+    [market, ...medical, ...estate].some((q) => q.isLoading);
 
   const bottomInset = Platform.OS === "web" ? 120 : (insets.bottom || 0) + 100;
-
-  const askAi = (q: string) => {
-    // legacy disabled, use FAB
-  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScreenHeader
-        title="Hizmetler"
-        titleEn="Book · Stay · Rent · List"
-        subtitle="İzmir'de ihtiyacın olan her şey — ya da firma isen ilanını ekle."
+        title={t("tab.services")}
+        titleEn={t("services.header")}
+        subtitle={t("services.subtitle")}
       />
 
       <ScrollView
         horizontal
+        style={{ flexGrow: 0 }}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.segRow}
       >
-        {SEGMENTS.map((s) => {
+        {segments.map((s) => {
           const active = seg === s.key;
           return (
             <Pressable
@@ -176,7 +194,7 @@ export default function ServicesScreen() {
               onPress={() => setSeg(s.key)}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={`${s.label} sekmesi`}
+              accessibilityLabel={t(`category.${s.key}`)}
               style={[
                 styles.segChip,
                 {
@@ -196,7 +214,7 @@ export default function ServicesScreen() {
                   { color: active ? "#fff" : colors.foreground },
                 ]}
               >
-                {s.label}
+                {t(`category.${s.key}`)}
               </Text>
             </Pressable>
           );
@@ -207,7 +225,7 @@ export default function ServicesScreen() {
         contentContainerStyle={{ paddingBottom: bottomInset }}
         showsVerticalScrollIndicator={false}
       >
-        {seg === "marketplace" && <MarketplaceSection colors={colors} />}
+        {seg === "marketplace" && <MarketplaceSection colors={colors} query={market} />}
         {seg === "boat" && (
           <RentalSection cat="boat" colors={colors}  />
         )}
@@ -217,17 +235,25 @@ export default function ServicesScreen() {
         {seg === "stay" && (
           <RentalSection cat="stay" colors={colors}  />
         )}
-        {seg === "medical" && <MedicalSection colors={colors}  />}
-        {seg === "estate" && <EstateSection colors={colors}  />}
-        {seg === "list" && <ListingForm colors={colors} />}
+        {seg === "medical" && <MedicalSection colors={colors} queries={medical} />}
+        {seg === "estate" && <EstateSection colors={colors} queries={estate} />}
+        {seg === "list" && (resolving
+          ? <ActivityIndicator color={colors.accent} />
+          : <ListingForm colors={colors} onEdit={() => setSeg("list")} />)}
       </ScrollView>
     </View>
   );
 }
 
-function MarketplaceSection({ colors }: { colors: ReturnType<typeof useColors> }) {
+type ProductsQuery = ReturnType<typeof useListMarketplaceProducts>;
+
+function MarketplaceSection({ colors, query }: {
+  colors: ReturnType<typeof useColors>;
+  query: ProductsQuery;
+}) {
+  const { t } = useLanguage();
   const router = useRouter();
-  const { data, isLoading, isError, refetch, isRefetching } = useListMarketplaceProducts();
+  const { data, isLoading, isError, refetch, isRefetching } = query;
 
   const parsedProducts =
     data === undefined ? undefined : parseMarketplaceListEnvelope(data);
@@ -247,10 +273,10 @@ function MarketplaceSection({ colors }: { colors: ReturnType<typeof useColors> }
           style={StyleSheet.absoluteFillObject}
         />
         <View style={styles.heroBody}>
-          <Text style={styles.heroKicker}>Loveİzmir Market</Text>
-          <Text style={styles.heroTitle}>Güvenli Pazar</Text>
+          <Text style={styles.heroKicker}>Loveİzmir</Text>
+          <Text style={styles.heroTitle}>{t("listing.market")}</Text>
           <Text style={styles.heroSub}>
-            Tüm ilanlar doğrulanmış iş ortaklarından.
+            {t("services.header")}
           </Text>
         </View>
       </View>
@@ -258,13 +284,13 @@ function MarketplaceSection({ colors }: { colors: ReturnType<typeof useColors> }
       <View style={styles.refreshRow}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.refreshKicker, { color: colors.accent }]}>
-            Marketplace
+            {t("listing.market")}
           </Text>
           <Text style={[styles.refreshTitle, { color: colors.foreground }]}>
             Keşfet
           </Text>
           <Text style={[styles.refreshSub, { color: colors.mutedForeground }]}>
-            Gerçek zamanlı müsaitlik ve şeffaf fiyatlar.
+            {t("listing.current")}
           </Text>
         </View>
         <Pressable
@@ -339,6 +365,7 @@ function MarketplaceProductCard({
   colors: ReturnType<typeof useColors>;
   onPress: () => void;
 }) {
+  const { language } = useLanguage();
   const mediaUrl = product.primaryMediaId
     ? resolvePublicMediaUrl(
         `/v1/products/${encodeURIComponent(product.id)}/media/${encodeURIComponent(product.primaryMediaId)}`,
@@ -367,36 +394,15 @@ function MarketplaceProductCard({
       <View style={{ padding: 16, gap: 8 }}>
         <View style={styles.titleRow}>
           <Text style={[styles.cardTitle, { color: colors.foreground, flex: 1 }]}>
-            {product.titleTr || product.titleEn}
+            {language === "en" ? product.titleEn || product.titleTr : product.titleTr || product.titleEn}
           </Text>
           <HeartLogo size={14} />
-        </View>
-        <View style={styles.locRow}>
-          <Feather name="tag" size={12} color={colors.mutedForeground} />
-          <Text style={[styles.locText, { color: colors.mutedForeground }]}>
-            {product.productType}
-            {product.category && ` · ${product.category}`}
-          </Text>
         </View>
         {!!product.descriptionTr && (
           <Text style={[styles.body, { color: colors.mutedForeground }]} numberOfLines={3}>
             {product.descriptionTr}
           </Text>
         )}
-        <View style={styles.priceRow}>
-          {product.priceMode !== "REQUEST_ONLY" && (
-            <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>
-              Fiyat ({product.priceMode})
-            </Text>
-          )}
-          <Text style={[styles.price, { color: colors.aegeanDeep }]}>
-            {product.amountMinor
-              ? `${(product.amountMinor / 100).toFixed(2)} ${product.currency || 'TRY'}`
-              : product.priceMode === "REQUEST_ONLY"
-                ? "Soruşturun"
-                : "Ücretsiz / Belirtilmemiş"}
-          </Text>
-        </View>
       </View>
     </Pressable>
   );
@@ -404,52 +410,10 @@ function MarketplaceProductCard({
 
 /* ---------------- Sections ---------------- */
 
-const RENTAL_META: Record<
-  ListingCat,
-  {
-    hero: number;
-    overlay: string;
-    kicker: string;
-    title: string;
-    sub: string;
-    sectionKicker: string;
-    sectionTitle: string;
-    sectionSub: string;
-  }
-> = {
-  boat: {
-    hero: 0,
-    overlay: "rgba(14,116,144,0.85)",
-    kicker: "Boat Charter",
-    title: "Tekne Kiralama",
-    sub: "Çeşme, Foça, Urla · Kaynaklı ilanlar",
-    sectionKicker: "Current Listings",
-    sectionTitle: "Şu an kiralık tekneler",
-    sectionSub:
-      "Loveİzmir kaynaklarından alınan ilanlar; müsaitlik için ilan sayfasını doğrulayın.",
-  },
-  car: {
-    hero: 1,
-    overlay: "rgba(255,107,107,0.85)",
-    kicker: "Car Rental",
-    title: "Araç Kiralama",
-    sub: "ADB havalimanı · Şehir teslim · Kaynaklı fiyatlar",
-    sectionKicker: "Current Fleet",
-    sectionTitle: "İzmir'de kiralanabilen araçlar",
-    sectionSub:
-      "Sağlayıcı kaynaklarından alınan fiyatlar; güncelliği ilan sayfasında doğrulayın.",
-  },
-  stay: {
-    hero: 2,
-    overlay: "rgba(8,145,178,0.85)",
-    kicker: "Daily Stays",
-    title: "Günlük Konaklama",
-    sub: "Airbnb, Booking, lokal hostlar · Kaynaklı ilanlar",
-    sectionKicker: "Current Stays",
-    sectionTitle: "Günlük kiralık daire ve villalar",
-    sectionSub:
-      "Konaklama kaynaklarından alınan sonuçlar; müsaitliği ilan sayfasında doğrulayın.",
-  },
+const RENTAL_META = {
+  boat: { hero: 0, overlay: "rgba(14,116,144,0.85)" },
+  car: { hero: 1, overlay: "rgba(255,107,107,0.85)" },
+  stay: { hero: 2, overlay: "rgba(8,145,178,0.85)" },
 };
 
 const HERO_IMGS = [
@@ -467,7 +431,10 @@ function RentalSection({
   colors: ReturnType<typeof useColors>;
 
 }) {
+  const { t } = useLanguage();
+  const { items, places } = useServiceCatalog();
   const state = useListings(cat);
+  const listings = items(cat);
   const meta = RENTAL_META[cat];
 
   const openUrl = useCallback(async (url?: string) => {
@@ -492,24 +459,14 @@ function RentalSection({
           style={StyleSheet.absoluteFillObject}
         />
         <View style={styles.heroBody}>
-          <Text style={styles.heroKicker}>{meta.kicker}</Text>
-          <Text style={styles.heroTitle}>{meta.title}</Text>
-          <Text style={styles.heroSub}>{meta.sub}</Text>
+          <Text style={styles.heroTitle}>{t(`listing.${cat}`)}</Text>
         </View>
       </View>
 
-      <View style={styles.refreshRow}>
+      {!!listings.length && <View style={styles.refreshRow}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.refreshKicker, { color: colors.accent }]}>
-            {meta.sectionKicker}
-          </Text>
-          <Text style={[styles.refreshTitle, { color: colors.foreground }]}>
-            {meta.sectionTitle}
-          </Text>
-          <Text style={[styles.refreshSub, { color: colors.mutedForeground }]}>
-            {state.lastUpdated
-              ? `Son güncelleme: ${new Date(state.lastUpdated).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`
-              : meta.sectionSub}
+            {t("listing.current")}
           </Text>
         </View>
         <Pressable
@@ -528,50 +485,20 @@ function RentalSection({
             <Feather name="refresh-cw" size={16} color={colors.accent} />
           )}
         </Pressable>
-      </View>
-
-      {state.loading && state.items.length === 0 && (
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator color={colors.accent} />
-          <Text style={[styles.loadingText, { color: colors.mutedForeground }]}>
-            Loveİzmir kaynaklarından ilanlar yükleniyor…
-          </Text>
-        </View>
-      )}
-
-      {state.error && state.items.length === 0 && (
-        <View
-          style={[
-            styles.errorWrap,
-            { backgroundColor: colors.secondary, borderColor: colors.border },
-          ]}
-        >
-          <Feather name="zap" size={18} color={colors.accent} />
-          <Text style={[styles.errorText, { color: colors.foreground }]}>
-            {friendlyMessage(state.error)}
-          </Text>
-        </View>
-      )}
+      </View>}
 
       <View style={styles.col}>
-        {state.items.map((l) => (
+        {listings.map((l) => (
           <ListingCard
             key={l.id}
             listing={l}
             colors={colors}
-            onAsk={() => {}}
             onOpen={() => openUrl(l.url)}
           />
         ))}
       </View>
 
-      {state.items.length === 0 && !state.loading && !state.error && (
-        <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-          Henüz onaylı ilan yok. Aşağıdaki kaynaklı önerilere göz at.
-        </Text>
-      )}
-
-      <PlacesBlock cat={cat} colors={colors} />
+      {!!places[cat].items.length && <PlacesBlock cat={cat} colors={colors} />}
 
       <AiSuggestionsBlock
         cat={cat}
@@ -590,75 +517,21 @@ function PlacesBlock({
   cat: ListingCat;
   colors: ReturnType<typeof useColors>;
 }) {
-  const placeCat: PlaceCategory =
-    cat === "stay" ? "hotel" : cat === "boat" ? "boat" : "car";
-  const places = usePlaces(placeCat);
-
-  if (places.error && places.items.length === 0) {
-    return (
-      <View
-        style={[
-          styles.errorWrap,
-          {
-            backgroundColor: colors.secondary,
-            borderColor: colors.border,
-            marginTop: 18,
-          },
-        ]}
-      >
-        <Feather name="zap" size={18} color={colors.accent} />
-        <Text style={[styles.errorText, { color: colors.foreground }]}>
-          {friendlyMessage(places.error)}
-        </Text>
-      </View>
-    );
-  }
-
-  if (places.loading && places.items.length === 0) {
-    return (
-      <View style={styles.loadingWrap}>
-        <ActivityIndicator color={colors.accent} />
-        <Text style={[styles.loadingText, { color: colors.mutedForeground }]}>
-          Google haritalarından yerler yükleniyor…
-        </Text>
-      </View>
-    );
-  }
-
-  if (places.items.length === 0) return null;
-
-  const kicker =
-    placeCat === "hotel"
-      ? "Google Places · Hotels"
-      : placeCat === "boat"
-        ? "Google Places · Marinas & Charter"
-        : "Google Places · Rentals";
-  const title =
-    placeCat === "hotel"
-      ? "Google'da gerçek oteller"
-      : placeCat === "boat"
-        ? "Google'da yat charter & marina"
-        : "Google'da rent a car firmaları";
-
+  const { t } = useLanguage();
+  const places = useServiceCatalog().places[cat];
   return (
     <>
       <View style={[styles.refreshRow, { marginTop: 22 }]}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.refreshKicker, { color: colors.accent }]}>
-            {kicker}
-          </Text>
           <Text style={[styles.refreshTitle, { color: colors.foreground }]}>
-            {title}
-          </Text>
-          <Text style={[styles.refreshSub, { color: colors.mutedForeground }]}>
-            Google Maps verileri · puanlar gerçek müşteri yorumlarından
+            {t("listing.places")}
           </Text>
         </View>
         <Pressable
           onPress={() => places.refresh()}
           disabled={places.loading}
           accessibilityRole="button"
-          accessibilityLabel="Google'dan yenile"
+          accessibilityLabel={t("listing.refresh")}
           style={[
             styles.refreshBtn,
             { backgroundColor: colors.secondary, borderColor: colors.border },
@@ -693,6 +566,7 @@ function AiSuggestionsBlock({
   onOpenUrl: (url?: string) => void;
 }) {
   const ai = useAiSuggestions(cat);
+  if (!ai.available || !ai.items.length) return null;
 
   return (
     <>
@@ -761,7 +635,6 @@ function AiSuggestionsBlock({
             key={l.id}
             listing={l}
             colors={colors}
-            onAsk={() => {}}
             onOpen={() => onOpenUrl(l.url)}
           />
         ))}
@@ -773,14 +646,26 @@ function AiSuggestionsBlock({
 function ListingCard({
   listing,
   colors,
-  onAsk,
   onOpen,
 }: {
   listing: Listing;
   colors: ReturnType<typeof useColors>;
-  onAsk: () => void;
   onOpen: () => void;
 }) {
+  const { t } = useLanguage();
+  const { moderate } = useServiceCatalog();
+  const [pending, setPending] = useState(false);
+  const act = async (action: "report" | "block") => {
+    setPending(true);
+    try {
+      await moderate(listing, action);
+      Alert.alert(t(action === "report" ? "listing.reported" : "listing.blocked"));
+    } catch {
+      Alert.alert(t("listing.failed"));
+    } finally {
+      setPending(false);
+    }
+  };
   return (
     <View
       style={[
@@ -831,7 +716,7 @@ function ListingCard({
           ))}
         </View>
       )}
-      {!!listing.priceFrom && (
+      {!!listing.url && !!listing.priceFrom && (
         <View style={styles.priceRow}>
           <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>
             Başlangıç
@@ -842,6 +727,16 @@ function ListingCard({
         </View>
       )}
       <View style={styles.cardActions}>
+        {pending ? <ActivityIndicator color={colors.accent} /> : (
+          <>
+            <Pressable onPress={() => void act("report")} accessibilityRole="button" hitSlop={6}>
+              <Text style={[styles.meta, { color: colors.accent }]}>{t("listing.report")}</Text>
+            </Pressable>
+            <Pressable onPress={() => void act("block")} accessibilityRole="button" hitSlop={6}>
+              <Text style={[styles.meta, { color: colors.destructive }]}>{t("listing.block")}</Text>
+            </Pressable>
+          </>
+        )}
         {!!listing.url && (
           <Pressable
             onPress={onOpen}
@@ -859,11 +754,13 @@ function ListingCard({
   );
 }
 
-function MedicalSection({ colors }: { colors: ReturnType<typeof useColors>; }) {
+function MedicalSection({ colors, queries }: {
+  colors: ReturnType<typeof useColors>;
+  queries: ProductsQuery[];
+}) {
+  const { t } = useLanguage();
   const router = useRouter();
-  const q1 = useListMarketplaceProducts(marketplaceParams("HEALTH_SERVICE"));
-  const q2 = useListMarketplaceProducts(marketplaceParams("DENTAL"));
-  const q3 = useListMarketplaceProducts(marketplaceParams("HAIR_TRANSPLANT"));
+  const [q1, q2, q3] = queries;
 
   const isLoading = q1.isLoading || q2.isLoading || q3.isLoading;
   const isError = q1.isError || q2.isError || q3.isError;
@@ -889,8 +786,7 @@ function MedicalSection({ colors }: { colors: ReturnType<typeof useColors>; }) {
           style={StyleSheet.absoluteFillObject}
         />
         <View style={styles.heroBody}>
-          <Text style={styles.heroKicker}>Medical Tourism</Text>
-          <Text style={styles.heroTitle}>Sağlık Turizmi</Text>
+          <Text style={styles.heroTitle}>{t("listing.health")}</Text>
           <Text style={styles.heroSub}>
             Saç ekimi · Diş · Estetik
           </Text>
@@ -966,11 +862,13 @@ function MedicalSection({ colors }: { colors: ReturnType<typeof useColors>; }) {
   );
 }
 
-function EstateSection({ colors }: { colors: ReturnType<typeof useColors>; }) {
+function EstateSection({ colors, queries }: {
+  colors: ReturnType<typeof useColors>;
+  queries: ProductsQuery[];
+}) {
+  const { t } = useLanguage();
   const router = useRouter();
-  const q1 = useListMarketplaceProducts(marketplaceParams("PROPERTY"));
-  const q2 = useListMarketplaceProducts(marketplaceParams("REAL_ESTATE_PROJECT"));
-  const q3 = useListMarketplaceProducts(marketplaceParams("DEVELOPER_SERVICE"));
+  const [q1, q2, q3] = queries;
 
   const isLoading = q1.isLoading || q2.isLoading || q3.isLoading;
   const isError = q1.isError || q2.isError || q3.isError;
@@ -996,7 +894,7 @@ function EstateSection({ colors }: { colors: ReturnType<typeof useColors>; }) {
           style={StyleSheet.absoluteFillObject}
         />
         <View style={styles.heroBody}>
-          <Text style={styles.heroKicker}>Property</Text>
+          <Text style={styles.heroKicker}>{t("listing.estate")}</Text>
           <Text style={styles.heroTitle}>Satılık Projeler</Text>
           <Text style={styles.heroSub}>
             Çeşme, Urla, şehir merkezi
@@ -1075,7 +973,8 @@ function EstateSection({ colors }: { colors: ReturnType<typeof useColors>; }) {
 
 /* ---------------- Listing Form ---------------- */
 
-function ListingForm({ colors }: { colors: ReturnType<typeof useColors> }) {
+function ListingForm({ colors, onEdit }: { colors: ReturnType<typeof useColors>; onEdit: () => void }) {
+  const { t } = useLanguage();
   const { isAuthenticated, isLoading: authLoading, login } = useAuth();
   const { refresh: refreshListings } = useListings("boat");
   const [category, setCategory] = useState<ListingCategory>("boat");
@@ -1124,14 +1023,9 @@ function ListingForm({ colors }: { colors: ReturnType<typeof useColors> }) {
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        const txt = await res.text().catch(() => "");
-        console.warn("[ilan] gönderim başarısız", res.status, txt);
+        console.warn("[ilan] gönderim başarısız", res.status);
         throw new Error("Gönderilemedi");
       }
-      await AsyncStorage.setItem(
-        "loveizmir.listings.lastSubmit",
-        JSON.stringify({ ...payload, at: new Date().toISOString() }),
-      ).catch(() => {});
       void refreshListings();
       setSubmitted(true);
     } catch (e) {
@@ -1214,7 +1108,7 @@ function ListingForm({ colors }: { colors: ReturnType<typeof useColors> }) {
           <Feather name="briefcase" size={20} color={"#fff"} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.formBannerKicker}>For Business</Text>
+          <Text style={styles.formBannerKicker}>{t("listing.business")}</Text>
           <Text style={styles.formBannerTitle}>
             Firmanız buraya ilan versin
           </Text>
@@ -1225,12 +1119,12 @@ function ListingForm({ colors }: { colors: ReturnType<typeof useColors> }) {
       </View>
 
       <SectionHeader
-        kicker="Listing Form"
+        kicker={t("listing.form")}
         title="İlan Ver"
         subtitle="Bilgileri doldurun, ekibimiz 24 saat içinde inceleyip yayına alır."
       />
 
-      <View style={styles.formCol}>
+      <View style={styles.formCol} onTouchStart={onEdit}>
         <Field label="Kategori *">
           <View style={styles.catRow}>
             {LISTING_CATEGORIES.map((c) => {
@@ -1379,7 +1273,7 @@ function ListingForm({ colors }: { colors: ReturnType<typeof useColors> }) {
           </View>
         ) : null}
 
-        <Pressable
+        {canSubmit && !authLoading && <Pressable
           onPress={submit}
           disabled={!canSubmit || submitting || authLoading}
           accessibilityRole="button"
@@ -1404,7 +1298,7 @@ function ListingForm({ colors }: { colors: ReturnType<typeof useColors> }) {
                 : "İlanı Gönder"}
           </Text>
           <Feather name="send" size={16} color={"#fff"} />
-        </Pressable>
+        </Pressable>}
 
         <View
           style={[

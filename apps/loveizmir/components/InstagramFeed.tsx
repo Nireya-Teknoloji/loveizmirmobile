@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -12,7 +13,6 @@ import {
   View,
 } from "react-native";
 
-import { useColors } from "@/hooks/useColors";
 import {
   INSTAGRAM_HANDLE,
   INSTAGRAM_PROFILE_URL,
@@ -25,7 +25,7 @@ type Props = {
 };
 
 export function InstagramFeed({ posts, connected }: Props) {
-  const colors = useColors();
+  const { t } = useLanguage();
 
   const open = useCallback(async (url: string) => {
     try {
@@ -59,42 +59,13 @@ export function InstagramFeed({ posts, connected }: Props) {
         style={styles.ctaInner}
       >
         <Feather name="instagram" size={18} color="#fff" />
-        <Text style={styles.ctaText}>@{INSTAGRAM_HANDLE} · Takip Et</Text>
+        <Text style={styles.ctaText}>@{INSTAGRAM_HANDLE} · {t("social.follow")}</Text>
       </LinearGradient>
     </Pressable>
   );
 
   if (!connected || posts.length === 0) {
-    const title = connected ? "Henüz gönderi yok" : "Canlı feed çok yakında";
-    const body = connected
-      ? `@${INSTAGRAM_HANDLE} hesabında paylaşım yapıldığında gönderiler burada görünecek. Bizi Instagram'da takip edebilirsin.`
-      : `@${INSTAGRAM_HANDLE} hesabı bağlandığında en güncel gönderiler burada otomatik olarak akacak. Şimdilik bizi Instagram'da takip edebilirsin.`;
-    return (
-      <View style={styles.wrap}>
-        <View
-          style={[
-            styles.empty,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-        >
-          <LinearGradient
-            colors={["#f58529", "#dd2a7b", "#8134af"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.emptyIcon}
-          >
-            <Feather name="instagram" size={26} color="#fff" />
-          </LinearGradient>
-          <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-            {title}
-          </Text>
-          <Text style={[styles.emptyBody, { color: colors.mutedForeground }]}>
-            {body}
-          </Text>
-          {followCta}
-        </View>
-      </View>
-    );
+    return followCta;
   }
 
   return (

@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {
@@ -20,10 +21,37 @@ const splitFacets = (value: string) =>
     .slice(0, 20)
     .map((item) => item.slice(0, 80));
 
+export function AiSharingControl() {
+  const colors = useColors();
+  const { t } = useLanguage();
+  const { aiSignal, requestAi, revokeAi } = useAiBrain();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityState={{ checked: !!aiSignal }}
+      onPress={() => (aiSignal ? revokeAi() : void requestAi())}
+      style={[
+        styles.consent,
+        { borderColor: aiSignal ? colors.accent : colors.border },
+      ]}
+    >
+      <Feather
+        name={aiSignal ? "check-circle" : "circle"}
+        size={20}
+        color={colors.accent}
+      />
+      <Text style={[styles.buttonText, { flex: 1, color: colors.foreground }]}>
+        {t(aiSignal ? "ai.revoke" : "ai.share")}
+      </Text>
+    </Pressable>
+  );
+}
+
 export function AiBrainControls() {
+  const { t } = useLanguage();
   const colors = useColors();
   const {
-    isSignedIn,
+    aiSignal,
     profile,
     memories,
     loading,
@@ -45,24 +73,7 @@ export function AiBrainControls() {
     }
   }, [profile]);
 
-  if (!isSignedIn) {
-    return (
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <Text style={[styles.title, { color: colors.foreground }]}>
-          AI memory
-        </Text>
-        <Text style={[styles.hint, { color: colors.mutedForeground }]}>
-          You are not signed in. Your existing profile memories stay on this
-          device and are not synced to AI.
-        </Text>
-      </View>
-    );
-  }
+  if (!aiSignal) return <AiSharingControl />;
 
   const consent = profile?.memoryConsent ?? false;
   const savePreferences = async () => {
@@ -92,18 +103,14 @@ export function AiBrainControls() {
     setContent("");
   };
   const confirmForget = () =>
-    Alert.alert(
-      "Forget AI data?",
-      "This permanently deletes saved AI preferences, memories, and AI interaction history for this account.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete everything",
-          style: "destructive",
-          onPress: () => void forgetAll(),
-        },
-      ],
-    );
+    Alert.alert(t("ai.forget"), t("ai.confirm"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("ai.forget"),
+        style: "destructive",
+        onPress: () => void forgetAll().catch(() => undefined),
+      },
+    ]);
 
   return (
     <View
@@ -113,22 +120,21 @@ export function AiBrainControls() {
       ]}
     >
       <Text style={[styles.title, { color: colors.foreground }]}>
-        AI memory
+        {t("ai.memory")}
       </Text>
       <Text style={[styles.hint, { color: colors.mutedForeground }]}>
-        Only details you explicitly save here can personalize signed-in AI
-        chats. Local profile memories are never uploaded automatically.
+        {t("ai.memoryHint")}
       </Text>
       {error ? (
         <Text
           accessibilityLiveRegion="polite"
           style={[styles.error, { color: colors.coral }]}
         >
-          {error}
+          {t("ai.unavailable")}
         </Text>
       ) : null}
       <Pressable
-        onPress={() => void toggleConsent()}
+        onPress={() => void toggleConsent().catch(() => undefined)}
         style={[
           styles.consent,
           {
@@ -138,7 +144,7 @@ export function AiBrainControls() {
         ]}
         accessibilityRole="switch"
         accessibilityState={{ checked: consent }}
-        accessibilityLabel="Allow AI memory"
+        accessibilityLabel={t("ai.memoryAllow")}
       >
         <Feather
           name={consent ? "check-circle" : "circle"}
@@ -147,114 +153,117 @@ export function AiBrainControls() {
         />
         <View style={{ flex: 1 }}>
           <Text style={[styles.buttonText, { color: colors.foreground }]}>
-            {consent ? "AI memory is on" : "Allow AI memory"}
+            {consent ? t("ai.memoryOn") : t("ai.memoryAllow")}
           </Text>
           <Text style={[styles.small, { color: colors.mutedForeground }]}>
-            {consent
-              ? "Explicit memories and preferences may be applied to future replies."
-              : "Turn this on before adding an account memory."}
+            {consent ? t("ai.memoryHint") : t("ai.memoryOff")}
           </Text>
         </View>
       </Pressable>
-      <TextInput
-        value={interests}
-        onChangeText={setInterests}
-        maxLength={1619}
-        placeholder="Interests (comma separated, up to 20)"
-        placeholderTextColor={colors.mutedForeground}
-        style={[
-          styles.input,
-          {
-            color: colors.foreground,
-            borderColor: colors.border,
-            backgroundColor: colors.background,
-          },
-        ]}
-      />
-      <TextInput
-        value={districts}
-        onChangeText={setDistricts}
-        maxLength={1619}
-        placeholder="Districts (comma separated, up to 20)"
-        placeholderTextColor={colors.mutedForeground}
-        style={[
-          styles.input,
-          {
-            color: colors.foreground,
-            borderColor: colors.border,
-            backgroundColor: colors.background,
-          },
-        ]}
-      />
-      <Pressable
-        onPress={() => void savePreferences()}
-        style={[styles.button, { backgroundColor: colors.aegeanDeep }]}
-        accessibilityRole="button"
-        accessibilityLabel="Save AI preferences"
-      >
-        <Text style={styles.buttonLight}>Save preferences</Text>
-      </Pressable>
+      {consent && (
+        <>
+          <TextInput
+            value={interests}
+            onChangeText={setInterests}
+            maxLength={1619}
+            placeholder={t("ai.interests")}
+            placeholderTextColor={colors.mutedForeground}
+            style={[
+              styles.input,
+              {
+                color: colors.foreground,
+                borderColor: colors.border,
+                backgroundColor: colors.background,
+              },
+            ]}
+          />
+          <TextInput
+            value={districts}
+            onChangeText={setDistricts}
+            maxLength={1619}
+            placeholder={t("ai.districts")}
+            placeholderTextColor={colors.mutedForeground}
+            style={[
+              styles.input,
+              {
+                color: colors.foreground,
+                borderColor: colors.border,
+                backgroundColor: colors.background,
+              },
+            ]}
+          />
+          <Pressable
+            onPress={() => void savePreferences().catch(() => undefined)}
+            style={[styles.button, { backgroundColor: colors.aegeanDeep }]}
+            accessibilityRole="button"
+            accessibilityLabel={t("ai.save")}
+          >
+            <Text style={styles.buttonLight}>{t("ai.save")}</Text>
+          </Pressable>
+          <Text style={[styles.label, { color: colors.foreground }]}>
+            {t("ai.add")}
+          </Text>
+          <TextInput
+            value={title}
+            onChangeText={setTitle}
+            maxLength={160}
+            placeholder={t("ai.title")}
+            placeholderTextColor={colors.mutedForeground}
+            style={[
+              styles.input,
+              {
+                color: colors.foreground,
+                borderColor: colors.border,
+                backgroundColor: colors.background,
+              },
+            ]}
+          />
+          <TextInput
+            value={content}
+            onChangeText={setContent}
+            maxLength={2000}
+            multiline
+            placeholder={t("ai.detail")}
+            placeholderTextColor={colors.mutedForeground}
+            style={[
+              styles.input,
+              styles.multiline,
+              {
+                color: colors.foreground,
+                borderColor: colors.border,
+                backgroundColor: colors.background,
+              },
+            ]}
+          />
+          {!!title.trim() && !!content.trim() && (
+            <Pressable
+              onPress={() => void onAdd().catch(() => undefined)}
+              style={[
+                styles.button,
+                {
+                  backgroundColor:
+                    consent && title.trim() && content.trim()
+                      ? colors.accent
+                      : colors.muted,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={t("ai.add")}
+              accessibilityState={{
+                disabled: !consent || !title.trim() || !content.trim(),
+              }}
+            >
+              <Text style={styles.buttonLight}>{t("ai.add")}</Text>
+            </Pressable>
+          )}
+        </>
+      )}
       <Text style={[styles.label, { color: colors.foreground }]}>
-        Add an AI memory
-      </Text>
-      <TextInput
-        value={title}
-        onChangeText={setTitle}
-        maxLength={160}
-        placeholder="Short title"
-        placeholderTextColor={colors.mutedForeground}
-        style={[
-          styles.input,
-          {
-            color: colors.foreground,
-            borderColor: colors.border,
-            backgroundColor: colors.background,
-          },
-        ]}
-      />
-      <TextInput
-        value={content}
-        onChangeText={setContent}
-        maxLength={2000}
-        multiline
-        placeholder="A detail you want AI to remember"
-        placeholderTextColor={colors.mutedForeground}
-        style={[
-          styles.input,
-          styles.multiline,
-          {
-            color: colors.foreground,
-            borderColor: colors.border,
-            backgroundColor: colors.background,
-          },
-        ]}
-      />
-      <Pressable
-        disabled={!consent || !title.trim() || !content.trim()}
-        onPress={() => void onAdd()}
-        style={[
-          styles.button,
-          {
-            backgroundColor:
-              consent && title.trim() && content.trim()
-                ? colors.accent
-                : colors.muted,
-          },
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel="Add AI memory"
-        accessibilityState={{
-          disabled: !consent || !title.trim() || !content.trim(),
-        }}
-      >
-        <Text style={styles.buttonLight}>Add memory</Text>
-      </Pressable>
-      <Text style={[styles.label, { color: colors.foreground }]}>
-        Saved account memories ({memories.length})
+        {t("ai.saved")} ({memories.length})
       </Text>
       {loading ? (
         <Text style={[styles.small, { color: colors.mutedForeground }]}>
-          Loading account memory…
+          {t("common.loading")}
         </Text>
       ) : (
         memories.map((memory) => (
@@ -277,7 +286,7 @@ export function AiBrainControls() {
               onPress={() => void removeMemory(memory.id)}
               style={styles.delete}
               accessibilityRole="button"
-              accessibilityLabel={`Delete ${memory.title}`}
+              accessibilityLabel={t("common.delete") + " " + memory.title}
             >
               <Feather name="trash-2" size={18} color={colors.coral} />
             </Pressable>
@@ -288,11 +297,11 @@ export function AiBrainControls() {
         onPress={confirmForget}
         style={[styles.forget, { borderColor: colors.coral }]}
         accessibilityRole="button"
-        accessibilityLabel="Delete all AI account data"
+        accessibilityLabel={t("ai.forget")}
       >
         <Feather name="trash-2" size={16} color={colors.coral} />
         <Text style={[styles.forgetText, { color: colors.coral }]}>
-          Delete all AI account data
+          {t("ai.forget")}
         </Text>
       </Pressable>
     </View>

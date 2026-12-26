@@ -3,17 +3,9 @@
 import * as Notifications from "expo-notifications";
 import { useRootNavigationState, useRouter, type Href } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  AppState,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-
-import { HeartLogo } from "@/components/HeartLogo";
-import { useColors } from "@/hooks/useColors";
+import { AppState } from "react-native";
+import { PermissionPrompt } from "@/components/PermissionPrompt";
+import { useT } from "@/contexts/LanguageContext";
 import { useAuth } from "@/lib/auth";
 import {
   capturePushSession,
@@ -30,7 +22,7 @@ import {
 } from "@/lib/pushNotifications";
 
 export function PushNotificationGate() {
-  const colors = useColors();
+  const t = useT();
   const router = useRouter();
   const navState = useRootNavigationState();
   const { user, isLoading } = useAuth();
@@ -157,114 +149,14 @@ export function PushNotificationGate() {
   };
 
   return (
-    <Modal
+    <PermissionPrompt
       visible={visible}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onLater}
-    >
-      <View style={styles.backdrop}>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.card, borderColor: colors.border },
-          ]}
-          accessibilityViewIsModal
-        >
-          <View
-            style={[styles.iconWrap, { backgroundColor: colors.secondary }]}
-          >
-            <HeartLogo size={30} />
-          </View>
-          <Text style={[styles.title, { color: colors.foreground }]}>
-            Haber verelim mi?
-          </Text>
-          <Text style={[styles.body, { color: colors.mutedForeground }]}>
-            Talebine işletme cevap verince sana hemen haber verelim.
-          </Text>
-          <Pressable
-            onPress={onAllow}
-            style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryBtnText}>İzin ver</Text>
-          </Pressable>
-          <Pressable
-            onPress={onLater}
-            style={styles.secondaryBtn}
-            accessibilityRole="button"
-            hitSlop={8}
-          >
-            <Text
-              style={[styles.secondaryBtnText, { color: colors.mutedForeground }]}
-            >
-              Şimdi değil
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
+      title={t("push.title")}
+      body={t("push.info")}
+      allow={t("ai.allow")}
+      deny={t("push.later")}
+      onAllow={onAllow}
+      onLater={onLater}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(10, 22, 38, 0.45)",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 28,
-  },
-  card: {
-    width: "100%",
-    maxWidth: 360,
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 24,
-    alignItems: "center",
-    gap: 10,
-  },
-  iconWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  title: {
-    fontFamily: "Poppins_700Bold",
-    fontSize: 19,
-    textAlign: "center",
-  },
-  body: {
-    fontFamily: "Inter_400Regular",
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
-  },
-  primaryBtn: {
-    alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 48,
-    borderRadius: 99,
-    marginTop: 8,
-  },
-  primaryBtnText: {
-    color: "#fff",
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 16,
-  },
-  secondaryBtn: {
-    alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 44,
-  },
-  secondaryBtnText: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 15,
-  },
-});

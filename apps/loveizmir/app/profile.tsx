@@ -15,15 +15,17 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Image } from "expo-image";
 
 import { HeartLogo } from "@/components/HeartLogo";
-import { AiBrainControls } from "@/components/AiBrainControls";
-import { IntegrationStatusCard } from "@/components/IntegrationStatusCard";
+import {
+  AiBrainControls,
+  AiSharingControl,
+} from "@/components/AiBrainControls";
+import { submitAccountRequest } from "@/lib/accountQueue";
 import { PassportGrid } from "@/components/PassportGrid";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useColors } from "@/hooks/useColors";
-import { SUPPORTED_LANGUAGES } from "@/lib/i18n";
+import { SUPPORTED_LANGUAGES, type TranslationKey } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 import {
   capturePushSession,
@@ -88,6 +90,7 @@ type ProfileFavorite = {
   placeId: string | null;
   entityType: MemberFavoriteInputEntityType;
   entityId: string;
+  title?: unknown;
   createdAt: string;
 };
 
@@ -95,55 +98,81 @@ function isProfileRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isFavoriteEntityType(value: unknown): value is MemberFavoriteInputEntityType {
-  return value === "PLACE" || value === "PRODUCT" || value === "EVENT" ||
-    value === "ARTICLE" || value === "VIDEO" || value === "ROUTE";
+function isFavoriteEntityType(
+  value: unknown,
+): value is MemberFavoriteInputEntityType {
+  return (
+    value === "PLACE" ||
+    value === "PRODUCT" ||
+    value === "EVENT" ||
+    value === "ARTICLE" ||
+    value === "VIDEO" ||
+    value === "ROUTE"
+  );
 }
 
 function isProfileFavorite(value: unknown): value is ProfileFavorite {
-  return isProfileRecord(value) &&
-    typeof value.id === "string" && value.id.length > 0 &&
-    typeof value.userId === "string" && value.userId.length > 0 &&
+  return (
+    isProfileRecord(value) &&
+    typeof value.id === "string" &&
+    value.id.length > 0 &&
+    typeof value.userId === "string" &&
+    value.userId.length > 0 &&
     (value.placeId === null || typeof value.placeId === "string") &&
     isFavoriteEntityType(value.entityType) &&
     typeof value.entityId === "string" &&
-    typeof value.createdAt === "string";
+    !!value.entityId.trim() &&
+    typeof value.createdAt === "string"
+  );
 }
 
 function parseProfileFavorites(value: unknown): ProfileFavorite[] | null {
-  if (!isProfileRecord(value) || !isProfileRecord(value.data) ||
-      !isProfileRecord(value.meta) || value.error !== null ||
-      !Array.isArray(value.data.items)) return null;
+  if (
+    !isProfileRecord(value) ||
+    !isProfileRecord(value.data) ||
+    !isProfileRecord(value.meta) ||
+    value.error !== null ||
+    !Array.isArray(value.data.items)
+  )
+    return null;
   return value.data.items.every(isProfileFavorite) ? value.data.items : null;
 }
 
 const SECTIONS: {
   id: SectionId;
   icon: React.ComponentProps<typeof Feather>["name"];
-  title: string;
+  title: TranslationKey;
+  ready?: boolean;
 }[] = [
-  { id: "partner", icon: "briefcase", title: "Partner Merkezi" },
-  { id: "dashboard", icon: "activity", title: "Dashboard" },
-  { id: "edit_profile", icon: "user", title: "Profil Bilgileri" },
-  { id: "favorites", icon: "heart", title: "Favoriler" },
-  { id: "collections", icon: "grid", title: "Koleksiyonlar" },
-  { id: "reservations", icon: "calendar", title: "Rezervasyonlar" },
-  { id: "requests", icon: "file-text", title: "Talepler" },
-  { id: "orders", icon: "shopping-bag", title: "Siparişler" },
-  { id: "messages", icon: "message-square", title: "Mesajlar" },
-  { id: "events", icon: "star", title: "Etkinliklerim" },
-  { id: "membership", icon: "award", title: "Üyelik" },
-  { id: "reviews", icon: "edit-3", title: "Değerlendirmeler" },
-  { id: "notifications", icon: "bell", title: "Bildirimler & Tercihler" },
-  { id: "support", icon: "help-circle", title: "Destek" },
-  { id: "ai_preferences", icon: "cpu", title: "AI Hafızası & Tercihler" },
-  { id: "sessions", icon: "smartphone", title: "Oturumlar" },
+  { id: "partner", icon: "briefcase", title: "menu.partner" },
+  { id: "dashboard", icon: "activity", title: "menu.dashboard" },
+  { id: "edit_profile", icon: "user", title: "menu.edit_profile" },
+  { id: "favorites", icon: "heart", title: "menu.favorites" },
+  { id: "collections", icon: "grid", title: "menu.collections" },
+  { id: "reservations", icon: "calendar", title: "menu.reservations" },
+  { id: "requests", icon: "file-text", title: "menu.requests" },
+  { id: "orders", icon: "shopping-bag", title: "menu.orders", ready: false },
+  {
+    id: "messages",
+    icon: "message-square",
+    title: "menu.messages",
+    ready: false,
+  },
+  { id: "events", icon: "star", title: "menu.events", ready: false },
+  { id: "membership", icon: "award", title: "menu.membership", ready: false },
+  { id: "reviews", icon: "edit-3", title: "menu.reviews", ready: false },
+  { id: "notifications", icon: "bell", title: "menu.notifications" },
+  { id: "support", icon: "help-circle", title: "menu.support" },
+  { id: "ai_preferences", icon: "cpu", title: "menu.ai_preferences" },
+  { id: "sessions", icon: "smartphone", title: "menu.sessions" },
   {
     id: "settings",
     icon: "settings",
-    title: "Ayarlar, Sağlayıcılar & Gizlilik",
+    title: "menu.settings",
   },
 ];
+
+const visibleSections = SECTIONS.filter((s) => s.ready !== false);
 
 export default function ProfileScreen() {
   const colors = useColors();
@@ -210,7 +239,12 @@ export default function ProfileScreen() {
       </View>
 
       {!user ? (
-        <View style={styles.guestContainer}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.guestContainer,
+            { flex: undefined, flexGrow: 1, paddingBottom: bottomInset },
+          ]}
+        >
           <View
             style={[
               styles.guestIconWrap,
@@ -220,19 +254,20 @@ export default function ProfileScreen() {
             <Feather name="user" size={40} color={colors.accent} />
           </View>
           <Text style={[styles.guestTitle, { color: colors.foreground }]}>
-            Hesabınıza giriş yapın
+            {t("common.signIn")}
           </Text>
           <Text style={[styles.guestSub, { color: colors.mutedForeground }]}>
-            Favorilerinizi kaydetmek, rezervasyon yapmak ve AI hafızasından
-            faydalanmak için giriş yapın.
+            {t("profile.guestHint")}
           </Text>
           <Pressable
             onPress={login}
             style={[styles.loginBtn, { backgroundColor: colors.accent }]}
           >
-            <Text style={styles.loginBtnText}>Giriş Yap</Text>
+            <Text style={styles.loginBtnText}>{t("common.signIn")}</Text>
           </Pressable>
-        </View>
+          <LanguagePicker colors={colors} />
+          <AiSharingControl />
+        </ScrollView>
       ) : (
         <ScrollView
           contentContainerStyle={{
@@ -259,9 +294,10 @@ export default function ProfileScreen() {
                   { borderColor: colors.border, backgroundColor: colors.card },
                 ]}
               >
-                {SECTIONS.map((sec, idx) => (
+                {visibleSections.map((sec, idx) => (
                   <Pressable
                     key={sec.id}
+                    testID={`profile-${sec.id}`}
                     onPress={() =>
                       sec.id === "partner"
                         ? router.push("/partner")
@@ -269,7 +305,7 @@ export default function ProfileScreen() {
                     }
                     style={[
                       styles.menuItem,
-                      idx !== SECTIONS.length - 1 && {
+                      idx !== visibleSections.length - 1 && {
                         borderBottomWidth: 1,
                         borderBottomColor: colors.border,
                       },
@@ -290,7 +326,7 @@ export default function ProfileScreen() {
                     <Text
                       style={[styles.menuText, { color: colors.foreground }]}
                     >
-                      {sec.title}
+                      {t(sec.title)}
                     </Text>
                     <Feather
                       name={isRTL ? "chevron-left" : "chevron-right"}
@@ -312,14 +348,17 @@ export default function ProfileScreen() {
                 <Text
                   style={[styles.logoutText, { color: colors.destructive }]}
                 >
-                  Çıkış Yap
+                  {t("common.signOut")}
                 </Text>
               </Pressable>
             </View>
           ) : (
             <View style={{ flex: 1 }}>
               {renderSectionHeader(
-                SECTIONS.find((s) => s.id === activeSection)?.title || "",
+                t(
+                  visibleSections.find((s) => s.id === activeSection)?.title ??
+                    "profile.title",
+                ),
                 () => setActiveSection("menu"),
               )}
 
@@ -342,29 +381,13 @@ export default function ProfileScreen() {
                 <RequestsSection colors={colors} />
               )}
 
-              {/* Not configured sections */}
-              {[
-                "orders",
-                "messages",
-                "events",
-                "membership",
-                "reviews",
-              ].includes(activeSection) && (
-                <NotConfiguredState
-                  colors={colors}
-                  title={SECTIONS.find((s) => s.id === activeSection)?.title}
-                />
-              )}
-
               {activeSection === "notifications" && (
                 <NotificationsSection colors={colors} />
               )}
               {activeSection === "support" && (
                 <SupportSection colors={colors} />
               )}
-              {activeSection === "ai_preferences" && (
-                <AiPreferencesSection colors={colors} />
-              )}
+              {activeSection === "ai_preferences" && <AiPreferencesSection />}
               {activeSection === "sessions" && (
                 <SessionsSection colors={colors} />
               )}
@@ -382,6 +405,7 @@ export default function ProfileScreen() {
 // --- Sections ---
 
 function DashboardSection({ colors }: { colors: any }) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const { data, isLoading, isError } = useGetMeDashboard({
     query: { queryKey: [...getGetMeDashboardQueryKey(), user?.id] },
@@ -398,21 +422,21 @@ function DashboardSection({ colors }: { colors: any }) {
     <View style={styles.sectionContainer}>
       <View style={styles.statsRow}>
         <StatBox
-          label="Favoriler"
+          label={t("menu.favorites")}
           value={counts.favorites ?? "-"}
           icon="heart"
           color={colors.coral}
           colors={colors}
         />
         <StatBox
-          label="Rezervasyon"
+          label={t("menu.reservations")}
           value={counts.bookingIntents ?? "-"}
           icon="calendar"
           color={colors.aegean}
           colors={colors}
         />
         <StatBox
-          label="Talepler"
+          label={t("menu.requests")}
           value={data?.data?.counts ? talepSayisi : "-"}
           icon="message-square"
           color={colors.olive}
@@ -424,6 +448,7 @@ function DashboardSection({ colors }: { colors: any }) {
 }
 
 function ProfileEditSection({ colors }: { colors: any }) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const { data, isLoading } = useGetMe({
@@ -436,9 +461,10 @@ function ProfileEditSection({ colors }: { colors: any }) {
         queryClient.invalidateQueries({
           queryKey: [...getGetMeQueryKey(), user?.id],
         });
-        Alert.alert("Başarılı", "Profiliniz güncellendi.");
+        Alert.alert(t("profile.success"), t("profile.updated"));
       },
-      onError: () => Alert.alert("Hata", "Profil güncellenemedi."),
+      onError: () =>
+        Alert.alert(t("profile.failure"), t("profile.updateError")),
     },
   });
 
@@ -463,7 +489,9 @@ function ProfileEditSection({ colors }: { colors: any }) {
 
   return (
     <View style={styles.sectionContainer}>
-      <Text style={[styles.label, { color: colors.foreground }]}>Ad</Text>
+      <Text style={[styles.label, { color: colors.foreground }]}>
+        {t("profile.firstName")}
+      </Text>
       <TextInput
         style={[
           styles.input,
@@ -477,7 +505,9 @@ function ProfileEditSection({ colors }: { colors: any }) {
         onChangeText={setFirstName}
       />
 
-      <Text style={[styles.label, { color: colors.foreground }]}>Soyad</Text>
+      <Text style={[styles.label, { color: colors.foreground }]}>
+        {t("profile.lastName")}
+      </Text>
       <TextInput
         style={[
           styles.input,
@@ -492,7 +522,7 @@ function ProfileEditSection({ colors }: { colors: any }) {
       />
 
       <Text style={[styles.label, { color: colors.foreground }]}>
-        Hakkımda (Bio)
+        {t("profile.bio")}
       </Text>
       <TextInput
         style={[
@@ -522,7 +552,7 @@ function ProfileEditSection({ colors }: { colors: any }) {
         ]}
       >
         <Text style={styles.primaryBtnText}>
-          {update.isPending ? "Kaydediliyor..." : "Kaydet"}
+          {update.isPending ? t("profile.saving") : t("common.save")}
         </Text>
       </Pressable>
     </View>
@@ -530,10 +560,11 @@ function ProfileEditSection({ colors }: { colors: any }) {
 }
 
 function FavoritesSection({ colors }: { colors: any }) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { data, isLoading } = useGetMeFavorites({
+  const { data, isLoading, isError } = useGetMeFavorites({
     query: { queryKey: [...getGetMeFavoritesQueryKey(), user?.id] },
   });
   const remove = useRemoveMeFavorite({
@@ -551,10 +582,12 @@ function FavoritesSection({ colors }: { colors: any }) {
   const malformed = data !== undefined && parsedFavorites === null;
 
   if (isLoading) return <LoadingState colors={colors} />;
-  if (malformed)
-    return <EmptyState colors={colors} message="Favori verisi doğrulanamadı." />;
+  if (isError || malformed)
+    return (
+      <EmptyState colors={colors} message={t("profile.invalidFavorites")} />
+    );
   if (favorites.length === 0)
-    return <EmptyState colors={colors} message="Favoriniz bulunmuyor." />;
+    return <EmptyState colors={colors} message={t("profile.noFavorites")} />;
 
   return (
     <View style={[styles.sectionContainer, { gap: 10 }]}>
@@ -567,21 +600,22 @@ function FavoritesSection({ colors }: { colors: any }) {
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Pressable onPress={() => {
-              if (fav.entityType === "PRODUCT" && fav.entityId.trim().length > 0) {
-                router.push({
-                  pathname: "/product/[productId]",
-                  params: { productId: fav.entityId },
-                });
+            <Text
+              style={[styles.itemTitle, { color: colors.foreground }]}
+              onPress={
+                fav.entityType === "PRODUCT"
+                  ? () =>
+                      router.push({
+                        pathname: "/product/[productId]",
+                        params: { productId: fav.entityId },
+                      })
+                  : undefined
               }
-            }}>
-              <Text style={[styles.itemTitle, { color: colors.foreground }]}>
-                {fav.entityId || "İsimsiz"}
-              </Text>
-              <Text style={[styles.itemMeta, { color: colors.mutedForeground }]}>
-                {fav.entityType === "PRODUCT" ? "Ürün / Pazar" : fav.entityType}
-              </Text>
-            </Pressable>
+            >
+              {typeof fav.title === "string" && fav.title.trim()
+                ? fav.title
+                : t(`favorite.${fav.entityType}`)}
+            </Text>
           </View>
           <Pressable
             onPress={() => {
@@ -603,6 +637,7 @@ function FavoritesSection({ colors }: { colors: any }) {
 }
 
 function CollectionsSection({ colors }: { colors: any }) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const { data, isLoading } = useGetMeCollections({
     query: { queryKey: [...getGetMeCollectionsQueryKey(), user?.id] },
@@ -611,7 +646,7 @@ function CollectionsSection({ colors }: { colors: any }) {
 
   if (isLoading) return <LoadingState colors={colors} />;
   if (collections.length === 0)
-    return <EmptyState colors={colors} message="Koleksiyonunuz bulunmuyor." />;
+    return <EmptyState colors={colors} message={t("profile.noCollections")} />;
 
   return (
     <View style={[styles.sectionContainer, { gap: 10 }]}>
@@ -633,6 +668,7 @@ function CollectionsSection({ colors }: { colors: any }) {
 }
 
 function ReservationsSection({ colors }: { colors: any }) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const { data, isLoading } = useGetMeReservations({
     query: { queryKey: [...getGetMeReservationsQueryKey(), user?.id] },
@@ -640,56 +676,68 @@ function ReservationsSection({ colors }: { colors: any }) {
   const list = (data?.data?.items as any[]) || [];
   if (isLoading) return <LoadingState colors={colors} />;
   if (list.length === 0)
-    return (
-      <EmptyState
-        colors={colors}
-        message="Geçmiş rezervasyonunuz bulunmuyor."
-      />
-    );
+    return <EmptyState colors={colors} message={t("profile.noBookings")} />;
   return (
     <View style={styles.sectionContainer}>
-      <Text style={{ color: colors.foreground }}>Liste: {list.length}</Text>
+      <Text style={{ color: colors.foreground }}>
+        {t("profile.total")} {list.length}
+      </Text>
     </View>
   );
 }
 
 function RequestsSection({ colors }: { colors: any }) {
+  const { t } = useLanguage();
+  const router = useRouter();
   const { user } = useAuth();
   const { data, isLoading } = useGetMeRequests({
     query: { queryKey: [...getGetMeRequestsQueryKey(), user?.id] },
   });
   const list = (data?.data?.items as any[]) || [];
   if (isLoading) return <LoadingState colors={colors} />;
-  if (list.length === 0)
-    return <EmptyState colors={colors} message="Aktif talebiniz bulunmuyor." />;
   return (
     <View style={styles.sectionContainer}>
-      <Text style={{ color: colors.foreground }}>Liste: {list.length}</Text>
+      <Text style={{ color: colors.foreground }}>
+        {list.length
+          ? t("profile.total") + " " + list.length
+          : t("profile.noRequests")}
+      </Text>
+      <Pressable
+        onPress={() => router.push("/transactions")}
+        style={[styles.outlineBtn, { borderColor: colors.border }]}
+      >
+        <Text style={[styles.outlineBtnText, { color: colors.foreground }]}>
+          {t("request.history")}
+        </Text>
+      </Pressable>
     </View>
   );
 }
 
 function NotificationsSection({ colors }: { colors: any }) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const { data, isLoading } = useGetMeNotificationPreferences({
     query: {
       queryKey: [...getGetMeNotificationPreferencesQueryKey(), user?.id],
     },
   });
-  // Anlık bildirim bu platformda yoksa (Android) push kanalı satırları gösterilmez.
-  const preferences = ((data?.data?.items as any[]) || []).filter(
-    (p) => pushSupported() || p?.channel !== "push",
-  );
   // Sunucu: deliveryProviders = { inApp: "AVAILABLE", push: "NOT_CONFIGURED", ... }
   const providers =
     (data?.data?.deliveryProviders as Record<string, string> | undefined) || {};
   const kanalAdi: Record<string, string> = {
-    inApp: "Uygulama içi",
-    push: "Anlık bildirim",
-    email: "E-posta",
+    inApp: t("profile.inApp"),
+    push: t("profile.push"),
+    email: t("profile.email"),
     whatsapp: "WhatsApp",
     sms: "SMS",
   };
+  const preferences = ((data?.data?.items as any[]) || []).filter(
+    (p) =>
+      providers[p.channel] === "AVAILABLE" &&
+      kanalAdi[p.channel] &&
+      (pushSupported() || p.channel !== "push"),
+  );
 
   if (isLoading)
     return (
@@ -702,7 +750,7 @@ function NotificationsSection({ colors }: { colors: any }) {
     return (
       <View style={[styles.sectionContainer, { gap: 10 }]}>
         <DevicePushCard colors={colors} />
-        <EmptyState colors={colors} message="Bildirim tercihi bulunmuyor." />
+        <EmptyState colors={colors} message={t("profile.noNotifications")} />
       </View>
     );
 
@@ -710,7 +758,6 @@ function NotificationsSection({ colors }: { colors: any }) {
     <View style={[styles.sectionContainer, { gap: 10 }]}>
       <DevicePushCard colors={colors} />
       {preferences.map((p, i) => {
-        const notConfigured = providers[p.channel] !== "AVAILABLE";
         return (
           <View
             key={i}
@@ -719,27 +766,24 @@ function NotificationsSection({ colors }: { colors: any }) {
               {
                 borderColor: colors.border,
                 backgroundColor: colors.card,
-                opacity: notConfigured ? 0.6 : 1,
               },
             ]}
           >
             <View style={{ flex: 1 }}>
               <Text style={[styles.itemTitle, { color: colors.foreground }]}>
-                {p.purpose || "Bilinmeyen Amaç"}
+                {kanalAdi[p.channel]}
               </Text>
               <Text
                 style={[styles.itemMeta, { color: colors.mutedForeground }]}
               >
-                {kanalAdi[p.channel] ?? p.channel}{notConfigured ? " · şu an kapalı" : ""}
+                {t(p.enabled ? "profile.on" : "profile.off")}
               </Text>
             </View>
-            {!notConfigured && (
-              <Feather
-                name={p.enabled ? "check-circle" : "circle"}
-                size={20}
-                color={p.enabled ? colors.accent : colors.mutedForeground}
-              />
-            )}
+            <Feather
+              name={p.enabled ? "check-circle" : "circle"}
+              size={20}
+              color={p.enabled ? colors.accent : colors.mutedForeground}
+            />
           </View>
         );
       })}
@@ -748,6 +792,7 @@ function NotificationsSection({ colors }: { colors: any }) {
 }
 
 function DevicePushCard({ colors }: { colors: any }) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const userId = user?.id ?? null;
   const [state, setState] = useState<PushPermissionState | null>(null);
@@ -807,9 +852,7 @@ function DevicePushCard({ colors }: { colors: any }) {
         },
       ]}
     >
-      <View
-        style={[styles.menuIcon, { backgroundColor: colors.secondary }]}
-      >
+      <View style={[styles.menuIcon, { backgroundColor: colors.secondary }]}>
         <Feather
           name={isOn ? "bell" : "bell-off"}
           size={18}
@@ -818,12 +861,10 @@ function DevicePushCard({ colors }: { colors: any }) {
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[styles.itemTitle, { color: colors.foreground }]}>
-          Bildirimler
+          {t("menu.notifications")}
         </Text>
         <Text style={[styles.itemMeta, { color: colors.mutedForeground }]}>
-          {isOn
-            ? "Açık · talebine cevap gelince haber veririz"
-            : "Kapalı · talebine cevap gelince haber alamazsın"}
+          {isOn ? t("profile.pushOn") : t("profile.pushOff")}
         </Text>
       </View>
       {!isOn && (
@@ -833,7 +874,9 @@ function DevicePushCard({ colors }: { colors: any }) {
           style={[styles.pushBtn, { backgroundColor: colors.accent }]}
         >
           <Text style={styles.pushBtnText}>
-            {canAskHere || canRetryHere ? "Aç" : "Ayarları aç"}
+            {canAskHere || canRetryHere
+              ? t("profile.enable")
+              : t("profile.openSettings")}
           </Text>
         </Pressable>
       )}
@@ -842,6 +885,7 @@ function DevicePushCard({ colors }: { colors: any }) {
 }
 
 function SupportSection({ colors }: { colors: any }) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const { data, isLoading } = useGetMeSupport({
     query: { queryKey: [...getGetMeSupportQueryKey(), user?.id] },
@@ -849,9 +893,7 @@ function SupportSection({ colors }: { colors: any }) {
   const list = (data?.data?.items as any[]) || [];
   if (isLoading) return <LoadingState colors={colors} />;
   if (list.length === 0)
-    return (
-      <EmptyState colors={colors} message="Destek talebiniz bulunmuyor." />
-    );
+    return <EmptyState colors={colors} message={t("profile.noTickets")} />;
   return (
     <View style={[styles.sectionContainer, { gap: 10 }]}>
       {list.map((c, i) => (
@@ -864,10 +906,12 @@ function SupportSection({ colors }: { colors: any }) {
         >
           <View style={{ flex: 1 }}>
             <Text style={[styles.itemTitle, { color: colors.foreground }]}>
-              {c.subject || c.title || "Destek talebi"}
+              {c.subject || c.title || t("profile.ticket")}
             </Text>
             <Text style={[styles.itemMeta, { color: colors.mutedForeground }]}>
-              {c.createdAt ? new Date(c.createdAt).toLocaleDateString("tr-TR") : ""}
+              {c.createdAt
+                ? new Date(c.createdAt).toLocaleDateString("tr-TR")
+                : ""}
             </Text>
           </View>
         </View>
@@ -876,7 +920,7 @@ function SupportSection({ colors }: { colors: any }) {
   );
 }
 
-function AiPreferencesSection({ colors }: { colors: any }) {
+function AiPreferencesSection() {
   return (
     <View style={[styles.sectionContainer, { gap: 16 }]}>
       <AiBrainControls />
@@ -885,6 +929,7 @@ function AiPreferencesSection({ colors }: { colors: any }) {
 }
 
 function SessionsSection({ colors }: { colors: any }) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const { data, isLoading } = useGetMeSessions({
     query: { queryKey: [...getGetMeSessionsQueryKey(), user?.id] },
@@ -893,7 +938,7 @@ function SessionsSection({ colors }: { colors: any }) {
 
   if (isLoading) return <LoadingState colors={colors} />;
   if (list.length === 0)
-    return <EmptyState colors={colors} message="Kayıtlı oturum bulunmuyor." />;
+    return <EmptyState colors={colors} message={t("profile.noSessions")} />;
 
   return (
     <View style={[styles.sectionContainer, { gap: 10 }]}>
@@ -908,11 +953,12 @@ function SessionsSection({ colors }: { colors: any }) {
         >
           <View style={{ flex: 1 }}>
             <Text style={[styles.itemTitle, { color: colors.foreground }]}>
-              {s.current ? "Mevcut Oturum" : "Diğer Oturum"}
+              {s.current ? t("profile.current") : t("profile.other")}
             </Text>
             <Text style={[styles.itemMeta, { color: colors.mutedForeground }]}>
-              {s.provider || "Bilinmeyen Sağlayıcı"} •{" "}
-              {s.authenticated ? "Doğrulandı" : "Doğrulanmadı"}
+              {s.authenticated
+                ? t("profile.verified")
+                : t("profile.unverified")}
             </Text>
           </View>
         </View>
@@ -921,140 +967,148 @@ function SessionsSection({ colors }: { colors: any }) {
   );
 }
 
-function SettingsSection({ colors }: { colors: any }) {
-  const exportData = useQueueMeDataExport();
-  const deleteAcc = useQueueMeAccountDeletion();
-  const { language, setLanguage } = useLanguage();
-  const { t } = useLanguage();
-
-  const handleDelete = () => {
-    if (Platform.OS === "web") {
-      if (
-        window.confirm(
-          "Hesabınız ve tüm verileriniz kalıcı olarak silinecektir. Onaylıyor musunuz?",
-        )
-      ) {
-        deleteAcc.mutate();
-        Alert.alert("İşleme Alındı", "Hesap silme talebiniz sıraya alındı.");
-      }
-    } else {
-      Alert.alert(
-        "Hesabı Sil",
-        "Hesabınız ve tüm verileriniz kalıcı olarak silinecektir. Onaylıyor musunuz?",
-        [
-          { text: "İptal", style: "cancel" },
-          {
-            text: "Sil",
-            style: "destructive",
-            onPress: () => {
-              deleteAcc.mutate();
-              Alert.alert(
-                "İşleme Alındı",
-                "Hesap silme talebiniz sıraya alındı.",
-              );
-            },
-          },
-        ],
-      );
-    }
-  };
-
+function LanguagePicker({ colors }: { colors: ReturnType<typeof useColors> }) {
+  const { language, setLanguage, t } = useLanguage();
+  if (SUPPORTED_LANGUAGES.length < 2) return null;
   return (
-    <View style={[styles.sectionContainer, { gap: 24 }]}>
-      <IntegrationStatusCard />
-
-      <View style={{ gap: 12 }}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-          Dil
-        </Text>
-        <View style={styles.langGrid}>
-          {SUPPORTED_LANGUAGES.map((l) => {
-            const active = l.code === language;
-            return (
-              <Pressable
-                key={l.code}
-                onPress={() => setLanguage(l.code)}
+    <View style={{ gap: 12 }}>
+      <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+        {t("common.language")}
+      </Text>
+      <View style={styles.langGrid}>
+        {SUPPORTED_LANGUAGES.map((l) => {
+          const active = l.code === language;
+          return (
+            <Pressable
+              key={l.code}
+              onPress={() => setLanguage(l.code)}
+              style={[
+                styles.langChip,
+                {
+                  backgroundColor: active ? colors.accent : colors.secondary,
+                  borderColor: active ? colors.accent : colors.border,
+                },
+              ]}
+            >
+              <Text style={styles.flag}>{l.flag}</Text>
+              <Text
                 style={[
-                  styles.langChip,
-                  {
-                    backgroundColor: active ? colors.accent : colors.secondary,
-                    borderColor: active ? colors.accent : colors.border,
-                  },
+                  styles.langLabel,
+                  { color: active ? "#fff" : colors.foreground },
                 ]}
               >
-                <Text style={styles.flag}>{l.flag}</Text>
-                <Text
-                  style={[
-                    styles.langLabel,
-                    { color: active ? "#fff" : colors.foreground },
-                  ]}
-                >
-                  {l.nativeName}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      <View style={{ gap: 12, marginTop: 16 }}>
-        <Text style={[styles.sectionTitle, { color: colors.destructive }]}>
-          Tehlikeli Alan
-        </Text>
-        <Pressable
-          testID="data-export-btn"
-          onPress={() => {
-            exportData.mutate();
-            Alert.alert(
-              "İşleme Alındı",
-              "Veri dışa aktarma talebiniz sıraya alındı.",
-            );
-          }}
-          style={[styles.outlineBtn, { borderColor: colors.border }]}
-        >
-          <Feather name="download" size={16} color={colors.foreground} />
-          <Text style={[styles.outlineBtnText, { color: colors.foreground }]}>
-            Verilerimi Dışa Aktar
-          </Text>
-        </Pressable>
-
-        <Pressable
-          testID="delete-account-btn"
-          onPress={handleDelete}
-          style={[styles.outlineBtn, { borderColor: colors.destructive }]}
-        >
-          <Feather name="trash-2" size={16} color={colors.destructive} />
-          <Text style={[styles.outlineBtnText, { color: colors.destructive }]}>
-            Hesabımı Sil
-          </Text>
-        </Pressable>
+                {l.nativeName}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
 }
 
-function NotConfiguredState({
-  colors,
-  title,
+function AccountAction({
+  deletion = false,
+  submit,
 }: {
-  colors: any;
-  title?: string;
+  deletion?: boolean;
+  submit: () => Promise<unknown>;
 }) {
+  const colors = useColors();
+  const { t } = useLanguage();
+  const [status, setStatus] = useState<
+    "idle" | "pending" | "failed" | "accepted"
+  >("idle");
+  const busy = React.useRef(false);
+  const color = deletion ? colors.destructive : colors.foreground;
+  const label = t(deletion ? "account.delete" : "account.export");
+
+  const run = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setStatus("pending");
+    const result = await submitAccountRequest(submit);
+    busy.current = result === "accepted";
+    setStatus(result);
+  };
+  const confirm = () => {
+    if (!deletion) return void run();
+    const warning = t("account.warning");
+    if (Platform.OS === "web") {
+      if (window.confirm(warning)) void run();
+      return;
+    }
+    Alert.alert(label, warning, [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("common.delete"),
+        style: "destructive",
+        onPress: () => void run(),
+      },
+    ]);
+  };
+
+  if (status === "pending")
+    return (
+      <ActivityIndicator
+        color={color}
+        accessibilityLabel={t("common.loading")}
+      />
+    );
+  if (status === "accepted")
+    return (
+      <Text
+        accessibilityLiveRegion="polite"
+        style={{ color: colors.foreground }}
+      >
+        {t(deletion ? "account.deletedQueued" : "account.exportQueued")}
+      </Text>
+    );
   return (
-    <View
-      style={[
-        styles.notConfigured,
-        { borderColor: colors.border, backgroundColor: colors.card },
-      ]}
-    >
-      <Feather name="clock" size={24} color={colors.mutedForeground} />
-      <Text style={[styles.notConfTitle, { color: colors.foreground }]}>
-        {title}
-      </Text>
-      <Text style={[styles.notConfSub, { color: colors.mutedForeground }]}>
-        Bu özellik şu anda hesabınız için yapılandırılmamıştır veya aktif
-        değildir.
-      </Text>
+    <View style={{ gap: 8 }}>
+      {status === "failed" && (
+        <Text accessibilityRole="alert" style={{ color: colors.destructive }}>
+          {t(deletion ? "account.deleteError" : "account.exportError")}
+        </Text>
+      )}
+      <Pressable
+        testID={deletion ? "delete-account-btn" : "data-export-btn"}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={confirm}
+        style={[
+          styles.outlineBtn,
+          { borderColor: deletion ? color : colors.border },
+        ]}
+      >
+        <Feather
+          name={deletion ? "trash-2" : "download"}
+          size={16}
+          color={color}
+        />
+        <Text style={[styles.outlineBtnText, { color }]}>
+          {status === "failed" ? t("common.tryAgain") : label}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function SettingsSection({ colors }: { colors: ReturnType<typeof useColors> }) {
+  const exportData = useQueueMeDataExport();
+  const deleteAcc = useQueueMeAccountDeletion();
+  const { t } = useLanguage();
+  return (
+    <View style={[styles.sectionContainer, { gap: 24 }]}>
+      <LanguagePicker colors={colors} />
+      <AiSharingControl />
+      <View style={{ gap: 12 }}>
+        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+          {t("account.data")}
+        </Text>
+        <AccountAction submit={() => exportData.mutateAsync()} />
+        <AccountAction deletion submit={() => deleteAcc.mutateAsync()} />
+      </View>
     </View>
   );
 }
@@ -1068,12 +1122,13 @@ function LoadingState({ colors }: { colors: any }) {
 }
 
 function ErrorState({ colors }: { colors: any }) {
+  const { t } = useLanguage();
   return (
     <View style={{ padding: 40, alignItems: "center" }}>
       <Text
         style={{ color: colors.destructive, fontFamily: "Inter_500Medium" }}
       >
-        Veri yüklenirken hata oluştu.
+        {t("profile.error")}
       </Text>
     </View>
   );
@@ -1214,7 +1269,11 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   backBtnInside: { padding: 8, marginLeft: -8 },
-  sectionTitle: { fontFamily: "Poppins_600SemiBold", fontSize: 18 },
+  sectionTitle: {
+    flexShrink: 1,
+    fontFamily: "Poppins_600SemiBold",
+    fontSize: 18,
+  },
   sectionContainer: { gap: 16 },
 
   statsRow: { flexDirection: "row", gap: 10 },

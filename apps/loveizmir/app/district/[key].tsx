@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
@@ -99,6 +100,7 @@ function formatSunset(date: Date | null): string | null {
 export default function DistrictScreen() {
   const insets = useSafeAreaInsets();
   const colors = useColors();
+  const { t } = useLanguage();
   const { award } = useLoveScore();
   const { trackDistrict, trackMode } = usePreferences();
   const { weather, sunsetDate, msToSunset, mood } = useIzmirPulse();
@@ -167,7 +169,7 @@ export default function DistrictScreen() {
 
             <View style={styles.heroMeta}>
               <View style={styles.heroPill}>
-                <Text style={styles.heroPillText}>İZMİR · LIVE</Text>
+                <Text style={styles.heroPillText}>{t("home.now")}</Text>
               </View>
               <Text style={styles.heroName}>{district.name}</Text>
               <Text style={styles.heroTag}>{district.tagline}</Text>

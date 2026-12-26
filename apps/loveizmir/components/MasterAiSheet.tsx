@@ -1,3 +1,5 @@
+import { useAiBrain } from "@/contexts/AiBrainContext";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -37,7 +39,6 @@ import {
 import { useMasterAi, type MasterMsg } from "@/contexts/MasterAiContext";
 import { type LoveIzmirAction } from "@/lib/loveizmirApi";
 import { useColors } from "@/hooks/useColors";
-import { } from "@workspace/api-client-react";
 
 /** `**kalın**` işaretlerini göstermeden kalın yazar. */
 function renderInline(content: string): React.ReactNode {
@@ -94,6 +95,8 @@ const QUICK_ACTIONS: QuickAction[] = [
 ];
 
 export function MasterAiSheet() {
+  const { aiSignal } = useAiBrain();
+  const { t } = useLanguage();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -104,8 +107,6 @@ export function MasterAiSheet() {
     loading,
     send,
     clear,
-    suggestions,
-    personalization,
     responseState,
     canSend,
     widgetStatusLoading: isStatusLoading,
@@ -118,14 +119,23 @@ export function MasterAiSheet() {
   const [mikDurum, setMikDurum] = useState<"bos" | "dinliyor" | "dokuyor" | "hata">("bos");
   const recorder = useAudioRecorder(KAYIT_AYARI);
   const sesliGonderRef = useRef(false);
+  const session = useRef(0);
   useEffect(() => {
-    if (!isOpen) {
+    const current = ++session.current;
+    if (!isOpen || !aiSignal || !canSend) {
+      if (recorder.isRecording) void recorder.stop().catch(() => undefined);
+      setMikDurum("bos");
+      setSesAcik({ seslendirme: false, dokum: false });
+      setInput("");
+      sesliGonderRef.current = false;
       seslendirmeyiDurdur();
       return;
     }
-    void sesDurumuGetir().then(setSesAcik);
+    void sesDurumuGetir().then((status) => {
+      if (session.current === current && !aiSignal.aborted) setSesAcik(status);
+    });
     void sesTercihi().then(setSes);
-  }, [isOpen]);
+  }, [isOpen, aiSignal, canSend, recorder]);
   const sesSec = useCallback((yeni: NireyaSesi) => {
     setSes(yeni);
     void sesTercihiYaz(yeni);
@@ -160,10 +170,13 @@ export function MasterAiSheet() {
   );
 
   const mikrofon = useCallback(async () => {
+    if (!aiSignal || aiSignal.aborted) return;
+    const current = session.current;
     if (mikDurum === "dinliyor") {
       setMikDurum("dokuyor");
       try {
-        const metin = await kaydiYaziyaDok(recorder);
+        const metin = await kaydiYaziyaDok(recorder, aiSignal);
+        if (session.current !== current) return;
         setMikDurum("bos");
         if (metin) {
           sesliGonderRef.current = true;
@@ -175,24 +188,29 @@ export function MasterAiSheet() {
       return;
     }
     if (mikDurum !== "bos" && mikDurum !== "hata") return;
+    try {
     if (!(await mikrofonIzni())) {
       setMikDurum("hata");
       return;
     }
     await kayitIcinHazirla();
     await recorder.prepareToRecordAsync();
+    if (aiSignal.aborted || session.current !== current) return;
     recorder.record();
     setMikDurum("dinliyor");
-  }, [mikDurum, recorder, onSend]);
+    } catch {
+      setMikDurum("hata");
+    }
+  }, [mikDurum, recorder, onSend, aiSignal]);
 
   // Mikrofonla sorulan sorunun yanıtını seçili sesle oku.
   useEffect(() => {
-    if (loading || !sesliGonderRef.current) return;
+    if (!aiSignal || !sesAcik.seslendirme || loading || !sesliGonderRef.current) return;
     const son = messages[messages.length - 1];
     if (son?.role !== "assistant") return;
     sesliGonderRef.current = false;
-    void yanitiSeslendir(son.content, ses).catch(() => undefined);
-  }, [loading, messages, ses]);
+    void yanitiSeslendir(aiSignal, son.content, ses).catch(() => undefined);
+  }, [loading, messages, ses, aiSignal, sesAcik.seslendirme]);
 
   const onNavigate = useCallback(
     async (action: LoveIzmirAction) => {
@@ -257,9 +275,9 @@ export function MasterAiSheet() {
               </Text>
               {sesAcik.seslendirme ? (
                 <Pressable
-                  onPress={() => void yanitiSeslendir(item.content, ses).catch(() => undefined)}
+                  onPress={() => aiSignal && void yanitiSeslendir(aiSignal, item.content, ses).catch(() => undefined)}
                   accessibilityRole="button"
-                  accessibilityLabel="Yanıtı dinle"
+                  accessibilityLabel={t("chat.listen")}
                   hitSlop={10}
                   style={styles.dinleBtn}
                 >
@@ -327,7 +345,7 @@ export function MasterAiSheet() {
         </View>
       );
     },
-    [colors, onNavigate, send, sesAcik.seslendirme, ses],
+    [colors, onNavigate, send, sesAcik.seslendirme, ses, aiSignal, t],
   );
 
   const topInset =
@@ -432,10 +450,10 @@ export function MasterAiSheet() {
                 <View style={[styles.welcomeCard, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
                   <HeartLogo size={28} />
                   <Text style={[styles.welcomeTitle, { color: colors.foreground }]}>
-                    Sistem Hazırlanıyor
+                    {t("ai.unavailable")}
                   </Text>
                   <Text style={[styles.welcomeText, { color: colors.mutedForeground }]}>
-                    Loveİzmir AI bağlantısı şu anda hazırlanıyor. Keşfet ve Rehber bölümlerini kullanmaya devam edebilirsin.
+                    {t("tab.discover")} · {t("tab.guide")}
                   </Text>
                 </View>
               </View>
@@ -465,7 +483,7 @@ export function MasterAiSheet() {
                     { color: colors.mutedForeground },
                   ]}
                 >
-                  HIZLI EYLEMLER
+                  {t("ai.quick")}
                 </Text>
                 <View style={styles.quickGrid}>
                   {QUICK_ACTIONS.map((q) => (
@@ -537,7 +555,7 @@ export function MasterAiSheet() {
               </View>
             )}
 
-            <View
+            {canSend && aiSignal && <View
               style={[
                 styles.composer,
                 {
@@ -566,9 +584,9 @@ export function MasterAiSheet() {
                 value={input}
                 accessibilityLabel="Loveİzmir AI’a mesaj yaz"
                 onChangeText={setInput}
-                editable={canSend}
+                editable={canSend && mikDurum !== "dinliyor" && mikDurum !== "dokuyor"}
                 maxLength={4000}
-                placeholder={showUnavailable ? "Bağlantı bekleniyor…" : mikDurum === "dinliyor" ? "Dinliyorum…" : "Nireya AI’a sor…"}
+                placeholder={mikDurum === "dinliyor" ? t("voice.listen") : mikDurum === "hata" ? t("voice.failure") : t("chat.placeholder")}
                 placeholderTextColor={colors.mutedForeground}
                 style={[
                   styles.input,
@@ -583,7 +601,7 @@ export function MasterAiSheet() {
                 returnKeyType="send"
                 multiline
               />
-              {sesAcik.dokum ? (
+              {sesAcik.dokum && !loading ? (
                 <Pressable
                   onPress={() => void mikrofon()}
                   disabled={!canSend || loading || mikDurum === "dokuyor"}
@@ -598,7 +616,7 @@ export function MasterAiSheet() {
                   ]}
                   accessibilityRole="button"
                   accessibilityLabel={
-                    mikDurum === "dinliyor" ? "Kaydı bitir ve gönder" : "Sesli sor"
+                    mikDurum === "dinliyor" ? t("voice.send") : t("voice.ask")
                   }
                 >
                   {mikDurum === "dokuyor" ? (
@@ -612,9 +630,8 @@ export function MasterAiSheet() {
                   )}
                 </Pressable>
               ) : null}
-              <Pressable
+              {!!input.trim() && !loading && mikDurum !== "dinliyor" && <Pressable
                 onPress={() => void onSend(input)}
-                disabled={!canSend || !input.trim() || loading}
                 style={[
                   styles.sendBtn,
                   {
@@ -625,12 +642,11 @@ export function MasterAiSheet() {
                   },
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel="Gönder"
-                accessibilityState={{ disabled: !canSend || !input.trim() || loading }}
+                accessibilityLabel={t("ai.send")}
               >
                 <Feather name="arrow-up" size={18} color={"#fff"} />
-              </Pressable>
-            </View>
+              </Pressable>}
+            </View>}
           </KeyboardAvoidingView>
         </View>
       </View>

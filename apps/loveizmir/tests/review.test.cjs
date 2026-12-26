@@ -1,0 +1,617 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { Readable } = require("node:stream");
+const { DatabaseSync } = require("node:sqlite");
+const ts = require("typescript");
+const { createModerationHandler } = require("../server/moderation");
+
+// Load the actual mobile modules without Metro, native SDKs, credentials or network.
+const read = (file) =>
+  fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+function load(file, mocks = {}) {
+  const { outputText } = ts.transpileModule(read(file), {
+    fileName: file,
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+    },
+  });
+  const exports = {};
+  const dependency = (id) =>
+    id === "react/jsx-runtime" ? require(id) : (mocks[id] ?? {});
+  new Function("exports", "require", outputText)(exports, dependency);
+  return exports;
+}
+const i18n = load("lib/i18n.ts");
+const services = load("lib/serviceAvailability.ts");
+const queue = load("lib/accountQueue.ts");
+const { createAiPermission } = load("lib/aiPermission.ts");
+const envelope = (data) => ({ data, error: null, meta: {} });
+const ok = envelope({ queued: true });
+const empty = envelope({ items: [] });
+
+function screen(
+  file,
+  {
+    language = "tr",
+    api = {},
+    params = {},
+    visible = [],
+    native = false,
+    user = { id: "member" },
+    login,
+    available = false,
+  } = {},
+) {
+  const slots = [];
+  let index = 0;
+  const alerts = [];
+  const router = { push: () => {} };
+  const mocks = {
+    react: {
+      useEffect: () => {},
+      useCallback: (fn) => fn,
+      useMemo: (fn) => fn(),
+      useRef: (initial) => (slots[index++] ??= { current: initial }),
+      useState: (initial) => {
+        const slot = index++;
+        if (!(slot in slots)) slots[slot] = initial;
+        return [
+          slots[slot],
+          (value) => {
+            slots[slot] = value;
+          },
+        ];
+      },
+    },
+    "react-native": {
+      View: "View",
+      Text: "Text",
+      Pressable: "Pressable",
+      ScrollView: "ScrollView",
+      ActivityIndicator: "Spinner",
+      Platform: { OS: "ios" },
+      Dimensions: { get: () => ({ width: 440 }) },
+      StyleSheet: { create: (x) => x },
+      Alert: { alert: (...args) => alerts.push(args) },
+    },
+    "react-native-safe-area-context": {
+      useSafeAreaInsets: () => ({ top: 50, bottom: 30 }),
+    },
+    "expo-router": {
+      useRouter: () => router,
+      useLocalSearchParams: () => params,
+      Redirect: "Redirect",
+      Tabs: { Screen: "Screen" },
+      Stack: { Screen: "Screen" },
+    },
+    "expo-router/unstable-native-tabs": { NativeTabs: { Trigger: "Trigger" } },
+    "expo-glass-effect": { isLiquidGlassAvailable: () => native },
+    "@/hooks/useColors": { useColors: () => ({}) },
+    "@/hooks/useServiceCatalog": {
+      useServiceCatalog: () => ({
+        visible,
+        items: () => [],
+        places: { boat: { items: [] } },
+      }),
+    },
+    "@/contexts/LanguageContext": {
+      useLanguage: () => ({ language, t: (k) => i18n.translate(language, k) }),
+    },
+    "@/contexts/BlogContext": { useBlog: () => ({ posts: [] }) },
+    "@/contexts/ListingsContext": { useListings: () => ({ items: [] }) },
+    "@/hooks/useAiSuggestions": {
+      useAiSuggestions: () => ({ available: false }),
+    },
+    "@/contexts/ThemeContext": { useTheme: () => ({}) },
+    "@/contexts/NewsContext": { useNews: () => ({ available, items: [] }) },
+    "@/contexts/MasterAiContext": { useMasterAi: () => ({ canSend: false }) },
+    "@/lib/i18n": i18n,
+    "@/lib/serviceAvailability": services,
+    "@/lib/accountQueue": queue,
+    "@/lib/auth": { useAuth: () => ({ user, login, isAuthenticated: !!user }) },
+    "@tanstack/react-query": {
+      useQueryClient: () => ({ invalidateQueries: () => {} }),
+    },
+    "@workspace/api-client-react": new Proxy(api, {
+      get: (o, k) => o[k] ?? (() => (String(k).endsWith("QueryKey") ? [] : {})),
+    }),
+    "expo-crypto": { randomUUID: () => "request-key" },
+  };
+  const Component = load(file, mocks).default;
+  function render() {
+    index = 0;
+    const nodes = [];
+    function walk(n) {
+      if (Array.isArray(n)) return n.forEach(walk);
+      if (n == null || typeof n === "boolean") return;
+      nodes.push(n);
+      if (typeof n.type === "function") walk(n.type(n.props));
+      else if (n.props) walk(n.props.children);
+    }
+    walk(Component());
+    return {
+      nodes,
+      text: nodes.filter((n) => typeof n === "string").join(" "),
+      byId: (id) => nodes.find((n) => n.props?.testID === id)?.props,
+    };
+  }
+  return { render, alerts, router };
+}
+
+test("profile excludes the five unfinished destinations in both locales", () => {
+  for (const language of ["tr", "en"]) {
+    const { text } = screen("app/profile.tsx", { language }).render();
+    for (const id of ["orders", "events", "membership", "messages", "reviews"])
+      assert.ok(!text.includes(i18n.translate(language, "menu." + id)));
+    for (const id of ["favorites", "requests", "settings"])
+      assert.ok(text.includes(i18n.translate(language, "menu." + id)));
+  }
+});
+
+test("account deletion waits for confirmation, prevents double submit and retries errors", async () => {
+  let finish,
+    calls = 0;
+  const submit = () => {
+    calls++;
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  };
+  const page = screen("app/profile.tsx", {
+    language: "en",
+    api: { useQueueMeAccountDeletion: () => ({ mutateAsync: submit }) },
+  });
+  page.render().byId("profile-settings").onPress();
+  page.render().byId("delete-account-btn").onPress();
+  const confirm = page.alerts[0][2][1];
+  assert.equal(calls, 0);
+  confirm.onPress();
+  confirm.onPress();
+  assert.equal(calls, 1);
+  assert.doesNotMatch(page.render().text, /queued/);
+  finish({ error: "failed" });
+  await new Promise(setImmediate);
+  assert.match(page.render().text, /could not confirm/i);
+  page.render().byId("delete-account-btn").onPress();
+  page.alerts[1][2][1].onPress();
+  finish(ok);
+  await new Promise(setImmediate);
+  assert.match(page.render().text, /deletion request is queued/);
+});
+
+test("export failures and invalid member responses cannot signal success", async () => {
+  for (const result of [
+    null,
+    {},
+    envelope({}),
+    envelope({ message: "unknown" }),
+    envelope({ accepted: false }),
+    envelope({ queued: false }),
+    envelope({ status: "REJECTED" }),
+    { ...ok, error: "no" },
+  ])
+    assert.equal(
+      await queue.submitAccountRequest(async () => result),
+      "failed",
+    );
+  assert.equal(
+    await queue.submitAccountRequest(async () => {
+      throw Error();
+    }),
+    "failed",
+  );
+  assert.equal(await queue.submitAccountRequest(async () => ok), "accepted");
+  assert.equal(
+    await queue.submitAccountRequest(async () =>
+      envelope({ request: { status: "QUEUED" } }),
+    ),
+    "accepted",
+  );
+});
+
+test("incomplete locales are hidden and both release dictionaries have the same keys", () => {
+  assert.deepEqual(
+    i18n.SUPPORTED_LANGUAGES.map((x) => x.code),
+    ["tr"],
+  );
+  assert.deepEqual(
+    Object.keys(i18n.TRANSLATIONS.tr).sort(),
+    Object.keys(i18n.TRANSLATIONS.en).sort(),
+  );
+  for (const k of [
+    "mood.tonight",
+    "guide.header",
+    "services.header",
+    "news.all",
+    "account.warning",
+    "ai.info",
+    "listing.block",
+  ])
+    assert.notEqual(i18n.translate("tr", k), i18n.translate("en", k));
+});
+
+for (const native of [true, false])
+  test("news is hidden in " + (native ? "native" : "classic") + " tabs", () => {
+    const { nodes } = screen("app/(tabs)/_layout.tsx", { native }).render();
+    const news = nodes.find((n) => n.props?.name === "news").props;
+    if (native) assert.equal(news.hidden, true);
+    else assert.equal(news.options.href, null);
+  });
+test("news deep links redirect while unavailable and English categories use names instead of slugs", () => {
+  const file = "app/(tabs)/news.tsx";
+  assert.equal(screen(file).render().nodes[0].type, "Redirect");
+  const { text } = screen(file, {
+    available: true,
+    language: "en",
+    api: {
+      useListNewsCategories: () => ({
+        data: envelope({
+          items: [{ slug: "internal", nameTr: "Kültür", nameEn: "Culture" }],
+        }),
+      }),
+    },
+  }).render();
+  assert.match(text, /All Culture/);
+  assert.doesNotMatch(text, /internal|Kültür|Tümü/);
+});
+test("discover wraps header controls, hides empty services and unconnected news", () => {
+  const { nodes, text } = screen("app/(tabs)/index.tsx").render();
+  assert.ok(
+    nodes.some(
+      (n) =>
+        n.props?.style?.flexWrap === "wrap" &&
+        n.props.style.paddingHorizontal === 20,
+    ),
+  );
+  assert.match(text, /Love İzmir/);
+  assert.doesNotMatch(text, /Welcome|Highlights|Tekne|Haber|Book/);
+});
+test("empty or malformed product data never exposes an empty market", () => {
+  for (const data of [
+    undefined,
+    empty,
+    { error: "offline" },
+    envelope({ items: [{ id: "1" }] }),
+  ]) {
+    const { text } = screen("app/(tabs)/life.tsx", {
+      params: { seg: "marketplace" },
+      visible: ["boat"],
+      api: { useListMarketplaceProducts: () => ({ data }) },
+    }).render();
+    assert.match(text, /Tekne/);
+    assert.doesNotMatch(text, /Pazar|Sağlık|Emlak|Araç/);
+  }
+});
+test("valid market opens and renders product cards without raw codes or unverifiable prices", () => {
+  const product = {
+    id: "opaque",
+    productType: "BOAT",
+    titleTr: "Tur",
+    amountMinor: 12300,
+    priceMode: "FIXED",
+  };
+  const { text } = screen("app/(tabs)/life.tsx", {
+    api: {
+      useListMarketplaceProducts: (p) => ({
+        data: p ? empty : envelope({ items: [product] }),
+      }),
+    },
+  }).render();
+  assert.match(text, /Pazar.*Tur/);
+  assert.doesNotMatch(text, /FIXED|opaque|BOAT|123/);
+});
+test("only available service segments can be selected", () => {
+  assert.equal(services.selectSegment("marketplace", ["stay", "list"]), "stay");
+  assert.equal(
+    services.selectSegment("estate", ["boat", "estate", "list"]),
+    "estate",
+  );
+  assert.equal(services.selectSegment("car", ["list"]), "list");
+});
+
+function productPage(status, user, login, save, request) {
+  const product = {
+    id: "private-id",
+    titleTr: "Urla",
+    media: [],
+    productType: "BOAT",
+    amountMinor: 12300,
+    currency: "TRY",
+    cta: { enabled: true, status, reservationMode: "BUY_REQUEST" },
+  };
+  return screen("app/product/[productId].tsx", {
+    user,
+    login,
+    params: { productId: product.id },
+    api: {
+      useGetMarketplaceProduct: () => ({ data: envelope({ product }) }),
+      useSaveMeFavorite: () => ({ mutate: save }),
+      useRequestMarketplaceProduct: () => ({ mutate: request }),
+    },
+  }).render();
+}
+test("unavailable product has no purchase action, price or internal identifier", () => {
+  const page = productPage("NOT_CONFIGURED");
+  assert.ok(page.byId("favorite-btn"));
+  assert.equal(page.byId("product-cta-btn"), undefined);
+  assert.doesNotMatch(page.text, /private-id|123.00/);
+  assert.equal(
+    services.canRequest({
+      status: "AVAILABLE",
+      enabled: true,
+      reservationMode: "EXTERNAL_BOOKING",
+    }),
+    false,
+  );
+});
+test("guest is routed to login and signed-in favorite and request actions use the selected product", () => {
+  let logins = 0,
+    favorite,
+    request;
+  const guest = productPage("AVAILABLE", null, () => logins++);
+  guest.byId("favorite-btn").onPress();
+  guest.byId("product-cta-btn").onPress();
+  assert.equal(logins, 2);
+  const member = productPage(
+    "AVAILABLE",
+    { id: "member" },
+    null,
+    (x) => (favorite = x),
+    (x) => (request = x),
+  );
+  member.byId("favorite-btn").onPress();
+  member.byId("product-cta-btn").onPress();
+  assert.deepEqual(favorite.data, {
+    entityType: "PRODUCT",
+    entityId: "private-id",
+  });
+  assert.equal(request.productId, "private-id");
+  assert.ok(request.headers["Idempotency-Key"]);
+});
+test("place requests use a public name instead of the internal ID", () => {
+  const { text } = screen("app/transactions/request.tsx", {
+    params: { placeId: "internal123", title: "Urla" },
+  }).render();
+  assert.match(text, /Urla/);
+  assert.doesNotMatch(text, /internal/);
+});
+test("declining AI sends nothing and a subsequent opt-in is revocable", async () => {
+  const permission = createAiPermission();
+  assert.equal(await permission.request(async () => false), false);
+  assert.equal(permission.signal(), undefined);
+  assert.equal(await permission.request(async () => true), true);
+  const signal = permission.signal();
+  permission.revoke();
+  assert.equal(signal.aborted, true);
+  assert.equal(permission.signal(), undefined);
+});
+test("pending consent cannot survive account changes or revocation", async () => {
+  const p = createAiPermission();
+  const decision = p.request(async () => true);
+  p.revoke();
+  assert.equal(await decision, false);
+  assert.equal(p.signal(), undefined);
+});
+test("chat sends only bounded history, locale and current screen with an abort signal", async () => {
+  let sent;
+  const { askLoveizmir } = load("lib/loveizmirApi.ts", {
+    "./apiClient": {
+      apiFetch: async (url, init) => {
+        sent = init;
+        return { ok: true, json: () => ({}) };
+      },
+    },
+  });
+  const signal = new AbortController().signal;
+  await askLoveizmir(
+    signal,
+    "en",
+    "hello",
+    Array(15).fill({ role: "user", content: "hi" }),
+    "/guide",
+  );
+  const data = JSON.parse(sent.body);
+  assert.equal(data.history.length, 10);
+  assert.equal(data.locale, "en");
+  assert.equal(data.currentScreen, "/guide");
+  assert.equal(sent.signal, signal);
+});
+test("voice availability requires HTTP success and boolean switches", async () => {
+  for (const [ok, value, expected] of [
+    [false, true, false],
+    [true, "false", false],
+    [true, true, true],
+  ]) {
+    const { sesDurumuGetir } = load("lib/nireyaSes.ts", {
+      "expo-audio": { RecordingPresets: {} },
+      "@/lib/apiClient": {
+        apiFetch: async () => ({
+          ok,
+          json: () => ({ dokum: value, seslendirme: value }),
+        }),
+      },
+    });
+    assert.deepEqual(await sesDurumuGetir(), {
+      dokum: expected,
+      seslendirme: expected,
+    });
+  }
+});
+test("listings fail closed and blocking covers other listings from the same publisher", () => {
+  const rows = [
+    { publisherId: "1" },
+    { publisherId: "1", provider: "other" },
+    { provider: "İZMİR " },
+    {},
+  ];
+  assert.deepEqual(services.visibleListings(rows), []);
+  assert.deepEqual(services.visibleListings(rows, ["id:1"]), [rows[2]]);
+  assert.deepEqual(
+    services.visibleListings(rows, ["name:izmir"]),
+    rows.slice(0, 2),
+  );
+});
+test("report and block are authenticated, idempotent and isolated per member", async () => {
+  const db = new DatabaseSync(":memory:");
+  const migration = read("server/migrations/001_listing_moderation.sql");
+  db.exec(migration);
+  db.exec(migration);
+  const handler = createModerationHandler(db, async (auth) => auth.slice(7));
+  async function call(user, body) {
+    const req = Readable.from(body ? [JSON.stringify(body)] : []);
+    req.method = body ? "POST" : "GET";
+    req.headers = user ? { authorization: "Bearer " + user } : {};
+    let status, result;
+    await handler(req, {
+      writeHead: (n) => (status = n),
+      end: (s) => (result = JSON.parse(s)),
+    });
+    return { status, result };
+  }
+  const row = { listingId: "abc", publisher: "id:123", member: "spoof" };
+  assert.equal((await call(null, row)).status, 401);
+  assert.equal((await call("one", row)).status, 400);
+  for (const action of ["report", "block", "block"])
+    assert.equal((await call("one", { ...row, action })).result.accepted, true);
+  assert.deepEqual((await call("one")).result.blocked, ["id:123"]);
+  assert.deepEqual((await call("two")).result.blocked, []);
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM listing_moderation").get().n,
+    2,
+  );
+  db.close();
+});
+
+test("no chat, transcription or playback request can start with revoked consent", async () => {
+  const controller = new AbortController();
+  const { signal } = controller;
+  controller.abort();
+  let calls = 0,
+    removed = false;
+  const api = {
+    apiFetch: async () => {
+      calls++;
+      throw Error();
+    },
+  };
+  const chat = load("lib/loveizmirApi.ts", { "./apiClient": api });
+  const voice = load("lib/nireyaSes.ts", {
+    "@/lib/apiClient": api,
+    "expo-audio": { RecordingPresets: {}, setAudioModeAsync: async () => {} },
+    "expo-file-system": {
+      File: class {
+        async base64() {
+          return "sample";
+        }
+        delete() {
+          removed = true;
+        }
+      },
+    },
+  });
+  await assert.rejects(chat.askLoveizmir(signal, "tr", "question"));
+  await voice.yanitiSeslendir(signal, "answer", "kadin");
+  assert.equal(
+    await voice.kaydiYaziyaDok(
+      { stop: async () => {}, uri: "recording" },
+      signal,
+    ),
+    "",
+  );
+  assert.equal(calls, 0);
+  assert.ok(removed);
+});
+
+test("the iOS release advances beyond build 2 with consistent microphone purpose strings", () => {
+  const { expo } = JSON.parse(read("app.json"));
+  assert.ok(Number(expo.ios.buildNumber) > 2);
+  const audio = expo.plugins.find((p) => p[0] === "expo-audio")[1];
+  assert.equal(
+    audio.microphonePermission,
+    expo.ios.infoPlist.NSMicrophoneUsageDescription,
+  );
+});
+
+test("inactive priced products do not make a market category visible", () => {
+  const item = {
+    id: "id",
+    productType: "BOAT",
+    titleTr: "Tour",
+    amountMinor: 12000,
+    cta: {
+      status: "UNAVAILABLE",
+      enabled: false,
+      reservationMode: "BUY_REQUEST",
+    },
+  };
+  const page = screen("app/(tabs)/life.tsx", {
+    visible: ["boat"],
+    api: {
+      useListMarketplaceProducts: () => ({ data: envelope({ items: [item] }) }),
+    },
+  });
+  assert.doesNotMatch(page.render().text, /Tour|Pazar|12000/);
+});
+
+test("favorite names never fall back to database IDs and selected product still opens", () => {
+  const favorite = {
+    id: "row",
+    userId: "member",
+    entityId: "private-id",
+    entityType: "PRODUCT",
+    placeId: null,
+    createdAt: "2026-12-27",
+  };
+  const page = screen("app/profile.tsx", {
+    api: {
+      useGetMeFavorites: () => ({ data: envelope({ items: [favorite] }) }),
+    },
+  });
+  let route;
+  page.router.push = (value) => {
+    route = value;
+  };
+  page.render().byId("profile-favorites").onPress();
+  const favorites = page.render();
+  assert.doesNotMatch(favorites.text, /private-id|PRODUCT/);
+  favorites.nodes
+    .find((n) => n.type === "Text" && n.props.onPress)
+    .props.onPress();
+  assert.equal(route.params.productId, "private-id");
+});
+
+test("both permission choices are actionable and dismissal declines", () => {
+  let choice;
+  const { PermissionPrompt } = load("components/PermissionPrompt.tsx", {
+    "react-native": {
+      StyleSheet: { create: (x) => x },
+      Pressable: "Pressable",
+      Modal: "Modal",
+    },
+    "@/hooks/useColors": { useColors: () => ({}) },
+  });
+  const dialog = PermissionPrompt({
+    visible: true,
+    onAllow: () => {
+      choice = true;
+    },
+    onLater: () => {
+      choice = false;
+    },
+  });
+  const actions = dialog.props.children.props.children.props.children.filter(
+    (c) => c.type === "Pressable",
+  );
+  actions[0].props.onPress();
+  assert.equal(choice, true);
+  actions[1].props.onPress();
+  assert.equal(choice, false);
+  choice = null;
+  dialog.props.onRequestClose();
+  assert.equal(choice, false);
+});

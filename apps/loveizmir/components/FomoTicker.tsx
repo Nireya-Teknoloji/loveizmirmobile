@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useRef, useState } from "react";
@@ -18,7 +19,8 @@ import { useIzmirPulse } from "@/hooks/useIzmirPulse";
 import { getFomoMoments, type FomoMoment } from "@/lib/fomo";
 
 export function FomoTicker() {
-  const { openAndSend } = useMasterAi();
+  const { t } = useLanguage();
+  const { openAndSend, canSend } = useMasterAi();
   const colors = useColors();
   const { mood, now, msToSunset } = useIzmirPulse();
   const { award } = useLoveScore();
@@ -69,7 +71,7 @@ export function FomoTicker() {
     openAndSend(m.aiPrompt);
   };
 
-  if (moments.length === 0) return null;
+  if (!canSend || moments.length === 0) return null;
 
   return (
     <View style={styles.wrap}>
@@ -82,11 +84,11 @@ export function FomoTicker() {
             ]}
           />
           <Text style={[styles.kicker, { color: colors.accent }]}>
-            ŞU AN İZMİR'DE · LIVE
+            {t("home.now")}
           </Text>
         </View>
         <Text style={[styles.title, { color: colors.foreground }]}>
-          Bir şeyler oluyor
+          {t("home.fomo")}
         </Text>
       </View>
 

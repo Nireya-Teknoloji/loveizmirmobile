@@ -42,8 +42,12 @@ export async function sesDurumuGetir(): Promise<SesDurumu> {
   }
   try {
     const r = await apiFetch("/api/izmir-ai/ses/durum");
+    if (!r.ok) throw new Error("ses_durum");
     const j = (await r.json()) as Partial<SesDurumu>;
-    const deger = { seslendirme: !!j.seslendirme, dokum: !!j.dokum };
+    const deger = {
+      seslendirme: j.seslendirme === true,
+      dokum: j.dokum === true,
+    };
     durumOnbellek = { deger, zaman: Date.now() };
     return deger;
   } catch {
@@ -68,25 +72,33 @@ export async function dinlemeIcinHazirla(): Promise<void> {
 export const KAYIT_AYARI = RecordingPresets.HIGH_QUALITY;
 
 /** Kaydı durdurur, m4a dosyasını sunucuda yazıya döker. */
-export async function kaydiYaziyaDok(recorder: AudioRecorder): Promise<string> {
+export async function kaydiYaziyaDok(
+  recorder: AudioRecorder,
+  signal: AbortSignal,
+): Promise<string> {
   await recorder.stop();
   await dinlemeIcinHazirla();
   const uri = recorder.uri;
   if (!uri) throw new Error("kayit_yok");
   const dosya = new File(uri);
-  const ses = await dosya.base64();
-  const r = await apiFetch("/api/izmir-ai/ses/dokum", {
-    method: "POST",
-    body: JSON.stringify({ ses, bicim: "m4a" }),
-  });
   try {
-    dosya.delete();
-  } catch {
-    /* geçici kayıt */
+    const ses = await dosya.base64();
+    if (signal.aborted) return "";
+    const r = await apiFetch("/api/izmir-ai/ses/dokum", {
+      signal,
+      method: "POST",
+      body: JSON.stringify({ ses, bicim: "m4a" }),
+    });
+    if (!r.ok) throw new Error("dokum");
+    const j = (await r.json()) as { metin?: string };
+    return signal.aborted ? "" : (j.metin ?? "").trim();
+  } finally {
+    try {
+      dosya.delete();
+    } catch {
+      /* temporary file */
+    }
   }
-  if (!r.ok) throw new Error(`dokum_${r.status}`);
-  const j = (await r.json()) as { metin?: string };
-  return (j.metin ?? "").trim();
 }
 
 let calan: AudioPlayer | null = null;
@@ -101,10 +113,16 @@ export function seslendirmeyiDurdur() {
 }
 
 /** AI yanıtını seçili Nireya sesiyle okur. */
-export async function yanitiSeslendir(metin: string, ses?: NireyaSesi): Promise<void> {
+export async function yanitiSeslendir(
+  signal: AbortSignal,
+  metin: string,
+  ses?: NireyaSesi,
+): Promise<void> {
   seslendirmeyiDurdur();
   const secili = ses ?? (await sesTercihi());
+  if (signal.aborted) return;
   const r = await apiFetch("/api/izmir-ai/ses/seslendir", {
+    signal,
     method: "POST",
     body: JSON.stringify({ metin, ses: secili }),
   });
@@ -114,6 +132,7 @@ export async function yanitiSeslendir(metin: string, ses?: NireyaSesi): Promise<
   dosya.create({ overwrite: true });
   dosya.write(new Uint8Array(veri));
   await dinlemeIcinHazirla();
+  if (signal.aborted) return;
   calan = createAudioPlayer({ uri: dosya.uri });
   calan.play();
 }

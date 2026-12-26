@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import React, {
   createContext,
   useCallback,
@@ -11,6 +12,7 @@ import React, {
 import { usePathname } from "expo-router";
 import { useGetIzmirAiWidgetStatus, getGetIzmirAiWidgetStatusQueryKey } from "@workspace/api-client-react";
 
+import { useNews } from "@/contexts/NewsContext";
 import { useAiBrain } from "@/contexts/AiBrainContext";
 import { INTELLIGENCE_MODES } from "@/lib/izmirKnowledge";
 import {
@@ -138,12 +140,14 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
   const messagesRef = useRef<MasterMsg[]>([]);
   const modeRef = useRef<string | null>(null);
   const chatGenerationRef = useRef(0);
+  const { language, t } = useLanguage();
   const { user } = useAuth();
   const authSubject = user?.id ?? "anonymous";
-  const pathname = usePathname();
+  const { available: newsAvailable } = useNews();
+  const pathname = usePathname().replace(/^\/(product|transactions|blog)\/[^/]+$/, "/$1");
 
   const { data: widgetStatusRes, isLoading: widgetStatusLoading, isError: widgetStatusQueryError } = useGetIzmirAiWidgetStatus({
-    query: { enabled: isOpen, queryKey: getGetIzmirAiWidgetStatusQueryKey() }
+    query: { staleTime: 60_000, refetchInterval: 120_000, queryKey: getGetIzmirAiWidgetStatusQueryKey() }
   });
   const widgetStatus = isWidgetStatus(widgetStatusRes) ? widgetStatusRes : null;
   const widgetStatusMalformed =
@@ -151,7 +155,7 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
   const widgetStatusError = widgetStatusQueryError || widgetStatusMalformed;
   // Sunucunun sohbet ucu `available` ile aynı kapıyı kullanır; ayrıca
   // canonicalVerified şartı sohbeti gereksiz yere kapatıyordu.
-  const canSend = widgetStatus?.available === true;
+  const canSend = !widgetStatusError && widgetStatus?.available === true;
 
 
   const setMode = useCallback((m: string | null) => {
@@ -159,9 +163,10 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
     setModeState(m);
   }, []);
 
-  const { recordInteraction } = useAiBrain();
+  const { recordInteraction, requestAi, aiSignal } = useAiBrain();
 
-  const open = useCallback((initial?: string) => {
+  const open = useCallback(async (initial?: string) => {
+    if (!canSend || !(await requestAi())) return;
     setIsOpen(true);
     if (initial) {
       const userMsg: MasterMsg = {
@@ -171,18 +176,19 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
       };
       setMessages((prev) => [...prev, userMsg]);
     }
-  }, []);
+  }, [canSend, requestAi]);
 
   const [pendingSend, setPendingSend] = useState<string | null>(null);
 
   // Sesli istekle gelen sorunun yanıtı seçili Nireya sesiyle okunur (NKOS-AI-017).
   const sesliRef = useRef(false);
 
-  const openAndSend = useCallback((text: string, opts?: { sesli?: boolean }) => {
+  const openAndSend = useCallback(async (text: string, opts?: { sesli?: boolean }) => {
+    if (!canSend || !(await requestAi())) return;
     sesliRef.current = !!opts?.sesli;
     setIsOpen(true);
     setPendingSend(text);
-  }, []);
+  }, [canSend, requestAi]);
 
   useEffect(() => {
     if (pendingSend && isOpen && !widgetStatusLoading) {
@@ -199,6 +205,7 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
 
   const close = useCallback(() => setIsOpen(false), []);
   const clear = useCallback(() => {
+    messagesRef.current = [];
     setMessages([]);
     setResponseState("idle");
     setPersonalization(null);
@@ -206,12 +213,17 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useLayoutEffect(() => {
+    if (!aiSignal) {
+      setIsOpen(false);
+      setPendingSend(null);
+      sesliRef.current = false;
+    }
     chatGenerationRef.current += 1;
     clear();
     messagesRef.current = [];
     loadingRef.current = false;
     setLoading(false);
-  }, [authSubject, clear]);
+  }, [authSubject, clear, aiSignal]);
 
   const sendRef = useRef<
     ((text: string, opts?: { modeKey?: string | null }) => Promise<void>) | null
@@ -221,19 +233,13 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
     const m = INTELLIGENCE_MODES.find((x) => x.key === modeKey);
     modeRef.current = modeKey;
     setModeState(modeKey);
-    setIsOpen(true);
-    if (m) {
-      // capture modeKey at tap-time so concurrent taps don't cross-pollute prompts
-      void Promise.resolve().then(() =>
-        sendRef.current?.(m.starterPrompt, { modeKey }),
-      );
-    }
-  }, []);
+    if (m) void openAndSend(m.starterPrompt);
+  }, [openAndSend]);
 
   const send = useCallback(
     async (text: string) => {
       let trimmed = text.trim();
-      if (!trimmed || loadingRef.current) return;
+      if (!trimmed || loadingRef.current || !aiSignal || aiSignal.aborted) return;
       if (!canSend) {
         setResponseState("unavailable");
         return;
@@ -257,8 +263,8 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
             role: m.role,
             content: m.content.substring(0, 4000),
           }));
-        const result = await askLoveizmir(trimmed, history, pathname);
-        if (requestGeneration !== chatGenerationRef.current) return;
+        const result = await askLoveizmir(aiSignal, language, trimmed, history, pathname);
+        if (aiSignal.aborted || requestGeneration !== chatGenerationRef.current) return;
         setResponseState(
           result.degraded || result.source === "replit_ai_fallback"
             ? "degraded"
@@ -271,7 +277,7 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
           entityType: "screen",
           entityId: pathname,
           metadata: {
-            locale: "tr",
+            locale: language,
             source: result.source,
             degraded: result.degraded,
             agentCount: result.orchestration.agentCount,
@@ -280,26 +286,29 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
           },
         }).catch(() => undefined);
         const parsedReply = parseActions(result.reply);
+        const visibleAction = (action: LoveIzmirAction) =>
+          newsAvailable || action.type !== "OPEN_PAGE" ||
+          !/^\/?(news|haberler|publisher)([/?#]|$)/i.test(action.target);
         const aiMsg: MasterMsg = {
           id: newId(),
           role: "assistant",
           content: parsedReply.clean || "Üzgünüm, bir cevap üretemedim.",
-          actions: [...result.actions, ...parsedReply.actions].slice(0, 3),
-          cards: Array.isArray(result.cards) ? result.cards.slice(0, 3) : [],
+          actions: [...result.actions, ...parsedReply.actions].filter(visibleAction).slice(0, 3),
+          cards: Array.isArray(result.cards) ? result.cards.filter((card) => visibleAction(card.action)).slice(0, 3) : [],
         };
         messagesRef.current = [...messagesRef.current, aiMsg];
         setMessages(messagesRef.current);
         if (sesliRef.current) {
           sesliRef.current = false;
-          void yanitiSeslendir(aiMsg.content).catch(() => undefined);
+          void yanitiSeslendir(aiSignal, aiMsg.content).catch(() => undefined);
         }
       } catch (e) {
-        if (requestGeneration !== chatGenerationRef.current) return;
+        if (aiSignal.aborted || requestGeneration !== chatGenerationRef.current) return;
         setResponseState("unavailable");
         const aiMsg: MasterMsg = {
           id: newId(),
           role: "assistant",
-          content: "Loveİzmir AI bağlantısı şu anda hazırlanıyor. Keşfet ve Rehber bölümlerini kullanmaya devam edebilirsin.",
+          content: t("ai.unavailable"),
         };
         messagesRef.current = [...messagesRef.current, aiMsg];
         setMessages(messagesRef.current);
@@ -310,7 +319,7 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [pathname, recordInteraction, canSend],
+    [pathname, recordInteraction, canSend, aiSignal, language, t, newsAvailable],
   );
 
   sendRef.current = send;

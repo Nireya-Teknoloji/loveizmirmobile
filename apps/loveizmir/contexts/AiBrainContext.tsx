@@ -1,3 +1,7 @@
+import { PermissionPrompt } from "@/components/PermissionPrompt";
+import { Platform } from "react-native";
+import { createAiPermission } from "@/lib/aiPermission";
+import { useLanguage } from "@/contexts/LanguageContext";
 import React, {
   createContext,
   useCallback,
@@ -17,12 +21,14 @@ import {
   putAiProfile,
   recordAiInteraction,
   type AiMemory,
-  type AiPreferenceFacets,
   type AiProfile,
 } from "@/lib/aiBrainApi";
 import { useAuth } from "@/lib/auth";
 
 type AiBrainValue = {
+  aiSignal?: AbortSignal;
+  requestAi: () => Promise<boolean>;
+  revokeAi: () => void;
   isSignedIn: boolean;
   profile: AiProfile | null;
   memories: AiMemory[];
@@ -52,7 +58,54 @@ const emptyProfile: AiProfile = { memoryConsent: false, preferenceFacets: {} };
 
 export function AiBrainProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const userId = user?.id ?? null;
+  const { t } = useLanguage();
+  const subject = user?.id;
+  const permission = useMemo(() => createAiPermission(), [subject]);
+  const [grant, setGrant] = useState<AbortSignal>();
+  const aiSignal =
+    grant && !grant.aborted && permission.signal() === grant
+      ? grant
+      : undefined;
+  const userId = aiSignal ? (subject ?? null) : null;
+
+  const [promptOpen, setPromptOpen] = useState(false);
+  const decision = useRef(false);
+  const resolvePrompt = useRef<((ok: boolean) => void) | null>(null);
+  const finishPrompt = useCallback(() => {
+    resolvePrompt.current?.(decision.current);
+    resolvePrompt.current = null;
+  }, []);
+  const decide = (accepted: boolean) => {
+    decision.current = accepted;
+    setPromptOpen(false);
+    // iOS can present the chat sheet only after the prompt has closed.
+    if (Platform.OS !== "ios") finishPrompt();
+  };
+  React.useLayoutEffect(() => {
+    setPromptOpen(false);
+    return () => {
+      permission.revoke();
+      resolvePrompt.current?.(false);
+      resolvePrompt.current = null;
+    };
+  }, [permission]);
+  const revokeAi = useCallback(() => {
+    permission.revoke();
+    setGrant(undefined);
+  }, [permission]);
+  const requestAi = useCallback(async () => {
+    const allowed = await permission.request(
+      () =>
+        new Promise<boolean>((resolve) => {
+          decision.current = false;
+          resolvePrompt.current = resolve;
+          setPromptOpen(true);
+        }),
+    );
+    if (!allowed || !permission.signal()) return false;
+    setGrant(permission.signal());
+    return true;
+  }, [permission]);
   const activeUser = useRef<string | null>(null);
   const [profile, setProfile] = useState<AiProfile | null>(null);
   const [memories, setMemories] = useState<AiMemory[]>([]);
@@ -96,11 +149,14 @@ export function AiBrainProvider({ children }: { children: React.ReactNode }) {
 
   const saveProfile = useCallback(
     async (input: Pick<AiProfile, "memoryConsent" | "preferenceFacets">) => {
-      if (!userId)
+      if (!userId || !aiSignal || aiSignal.aborted)
         throw new Error("Please sign in to save AI memory settings.");
       setError(null);
       try {
-        const saved = await putAiProfile({ ...emptyProfile, ...input });
+        const saved = await putAiProfile(
+          { ...emptyProfile, ...input },
+          aiSignal,
+        );
         if (activeUser.current === userId) setProfile(saved);
       } catch {
         setError(
@@ -109,15 +165,16 @@ export function AiBrainProvider({ children }: { children: React.ReactNode }) {
         throw new Error("AI profile save failed");
       }
     },
-    [userId],
+    [userId, aiSignal],
   );
 
   const addMemory = useCallback(
     async (input: { category: string; title: string; content: string }) => {
-      if (!userId) throw new Error("Please sign in to save a memory.");
+      if (!userId || !aiSignal || aiSignal.aborted || !profile?.memoryConsent)
+        throw new Error("Please sign in to save a memory.");
       setError(null);
       try {
-        const memory = await createAiMemory(input);
+        const memory = await createAiMemory(input, aiSignal);
         if (activeUser.current === userId)
           setMemories((current) => [memory, ...current]);
       } catch {
@@ -127,7 +184,7 @@ export function AiBrainProvider({ children }: { children: React.ReactNode }) {
         throw new Error("AI memory save failed");
       }
     },
-    [userId],
+    [userId, aiSignal, profile?.memoryConsent],
   );
 
   const removeMemory = useCallback(
@@ -154,10 +211,11 @@ export function AiBrainProvider({ children }: { children: React.ReactNode }) {
       entityId?: string;
       metadata?: Record<string, string | number | boolean | null>;
     }) => {
-      if (!userId || !profile?.memoryConsent) return;
-      await recordAiInteraction(input);
+      if (!userId || !aiSignal || aiSignal.aborted || !profile?.memoryConsent)
+        return;
+      await recordAiInteraction(input, aiSignal);
     },
-    [profile?.memoryConsent, userId],
+    [profile?.memoryConsent, userId, aiSignal],
   );
 
   const forgetAll = useCallback(async () => {
@@ -177,7 +235,10 @@ export function AiBrainProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AiBrainValue>(
     () => ({
-      isSignedIn: Boolean(userId),
+      aiSignal,
+      requestAi,
+      revokeAi,
+      isSignedIn: Boolean(subject),
       profile: activeUser.current === userId ? profile : null,
       memories: activeUser.current === userId ? memories : [],
       loading,
@@ -190,6 +251,10 @@ export function AiBrainProvider({ children }: { children: React.ReactNode }) {
       refresh,
     }),
     [
+      aiSignal,
+      requestAi,
+      revokeAi,
+      subject,
       userId,
       profile,
       memories,
@@ -204,7 +269,19 @@ export function AiBrainProvider({ children }: { children: React.ReactNode }) {
     ],
   );
   return (
-    <AiBrainContext.Provider value={value}>{children}</AiBrainContext.Provider>
+    <AiBrainContext.Provider value={value}>
+      {children}
+      <PermissionPrompt
+        visible={promptOpen}
+        title={t("ai.share")}
+        body={t("ai.info")}
+        allow={t("ai.allow")}
+        deny={t("ai.deny")}
+        onAllow={() => decide(true)}
+        onLater={() => decide(false)}
+        onDismiss={finishPrompt}
+      />
+    </AiBrainContext.Provider>
   );
 }
 

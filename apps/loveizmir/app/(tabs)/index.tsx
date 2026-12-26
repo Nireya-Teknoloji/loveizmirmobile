@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -18,7 +19,7 @@ import { DailyLoop } from "@/components/DailyLoop";
 import { DistrictPulse } from "@/components/DistrictPulse";
 import { FomoTicker } from "@/components/FomoTicker";
 import { HeartLogo } from "@/components/HeartLogo";
-import { IntelligenceModes } from "@/components/IntelligenceModes";
+import { useServiceCatalog } from "@/hooks/useServiceCatalog";
 import { LoveScoreBadge } from "@/components/LoveScoreBadge";
 import { MoodHero } from "@/components/MoodHero";
 import { SponsoredPlacement } from "@/components/SponsoredPlacement";
@@ -30,88 +31,74 @@ import { useColors } from "@/hooks/useColors";
 const QUICK = [
   {
     key: "arrival",
-    title: "Varış",
-    en: "Arrival",
     icon: "navigation" as const,
     route: "/guide" as const,
   },
   {
     key: "tours",
-    title: "Turlar",
-    en: "Tours",
     icon: "map" as const,
     route: "/guide" as const,
   },
   {
     key: "boat",
-    title: "Tekne",
-    en: "Boat",
     icon: "anchor" as const,
     route: "/life" as const,
     seg: "boat" as const,
   },
   {
     key: "car",
-    title: "Araç",
-    en: "Car",
     icon: "truck" as const,
     route: "/life" as const,
     seg: "car" as const,
   },
   {
     key: "stay",
-    title: "Konaklama",
-    en: "Stay",
     icon: "home" as const,
     route: "/life" as const,
     seg: "stay" as const,
   },
-];
+] as const;
 
 const HIGHLIGHTS = [
   {
     key: "kordon",
     title: "Kordon",
-    subtitle: "Şehrin nabzı",
     image: require("../../assets/images/izmir-kordon.png"),
   },
   {
     key: "konak",
     title: "Konak & Saat Kulesi",
-    subtitle: "İzmir'in kalbi",
     image: require("../../assets/images/konak.png"),
   },
   {
     key: "asansor",
     title: "Tarihi Asansör",
-    subtitle: "Manzara nokta-i seyri",
     image: require("../../assets/images/asansor.png"),
   },
   {
     key: "cesme",
     title: "Alaçatı",
-    subtitle: "Beyaz taş & mavi",
     image: require("../../assets/images/cesme-alacati.png"),
   },
   {
     key: "urla",
     title: "Urla Marina",
-    subtitle: "Bağ & deniz",
     image: require("../../assets/images/urla-marina.png"),
   },
   {
     key: "ephesus",
     title: "Efes",
-    subtitle: "UNESCO mirası",
     image: require("../../assets/images/ephesus.png"),
   },
-];
+] as const;
 
 function BlogTeaser() {
   const colors = useColors();
+  const { t } = useLanguage();
   const router = useRouter();
-  const { posts, loading } = useBlog();
+  const { posts } = useBlog();
   const today = posts[0];
+  if (!today) return null;
 
   return (
     <Pressable
@@ -121,24 +108,20 @@ function BlogTeaser() {
         { backgroundColor: colors.card, borderColor: colors.border },
       ]}
       accessibilityRole="button"
-      accessibilityLabel="Bugünün İzmir yazısı"
+      accessibilityLabel={t("home.blog")}
     >
       <View style={[styles.blogIcon, { backgroundColor: colors.aegeanDeep }]}>
         <Feather name="book-open" size={18} color="#fff" />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={[styles.blogKicker, { color: colors.accent }]}>
-          BUGÜNÜN YAZISI · GÜNCE
+          {t("home.blog")}
         </Text>
         <Text
           style={[styles.blogTitle, { color: colors.foreground }]}
           numberOfLines={2}
         >
-          {today
-            ? today.title
-            : loading
-              ? "Bugünün İzmir yazısı hazırlanıyor…"
-              : "İzmir tarihi, kültürü ve gelişimi — her sabah yeni"}
+          {today.title}
         </Text>
         {!!today?.subtitle && (
           <Text
@@ -156,15 +139,11 @@ function BlogTeaser() {
 
 export default function DiscoverScreen() {
   const colors = useColors();
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const {
-    items,
-    loading: newsLoading,
-    error: newsError,
-    available: newsAvailable,
-  } = useNews();
-
+  const { items, available: newsAvailable } = useNews();
+  const { visible } = useServiceCatalog();
   const topNews = useMemo(() => items.slice(0, 3), [items]);
 
   const topInset =
@@ -181,21 +160,21 @@ export default function DiscoverScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerRow}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flexGrow: 1, flexShrink: 0 }}>
             <Text style={[styles.kicker, { color: colors.mutedForeground }]}>
-              Hoş geldin · Welcome
+              {t("home.welcome")}
             </Text>
             <View style={styles.brandRow}>
-              <Text style={[styles.brand, { color: colors.aegeanDeep }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} style={[styles.brand, { color: colors.aegeanDeep }]}>
                 Love
               </Text>
               <HeartLogo size={28} />
-              <Text style={[styles.brand, { color: colors.aegeanDeep }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3} style={[styles.brand, { color: colors.aegeanDeep }]}>
                 İzmir
               </Text>
             </View>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={styles.headerActions}>
             <ThemeToggle />
             <LoveScoreBadge />
             <AuthBadge />
@@ -211,20 +190,20 @@ export default function DiscoverScreen() {
         <DistrictPulse />
 
         <View style={styles.quickGrid}>
-          {QUICK.map((q) => (
+          {QUICK.filter((q) => !("seg" in q) || visible.includes(q.seg)).map((q) => (
             <Pressable
               key={q.key}
               onPress={() =>
                 "seg" in q && q.seg
                   ? router.push({ pathname: q.route, params: { seg: q.seg } })
-                  : router.push(q.route)
+                  : router.push({ pathname: q.route, params: { tab: q.key } })
               }
               style={[
                 styles.quickItem,
                 { backgroundColor: colors.card, borderColor: colors.border },
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`${q.title} bölümünü aç`}
+              accessibilityLabel={t(`category.${q.key}`)}
             >
               <View
                 style={[
@@ -235,10 +214,7 @@ export default function DiscoverScreen() {
                 <Feather name={q.icon} size={20} color={colors.accent} />
               </View>
               <Text style={[styles.quickLabel, { color: colors.foreground }]}>
-                {q.title}
-              </Text>
-              <Text style={[styles.quickEn, { color: colors.mutedForeground }]}>
-                {q.en}
+                {t(`category.${q.key}`)}
               </Text>
             </Pressable>
           ))}
@@ -248,12 +224,7 @@ export default function DiscoverScreen() {
 
         <View style={styles.sectionTitleRow}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            Öne çıkanlar
-          </Text>
-          <Text
-            style={[styles.sectionTitleEn, { color: colors.mutedForeground }]}
-          >
-            Highlights
+            {t("home.highlights")}
           </Text>
         </View>
         <ScrollView
@@ -282,7 +253,7 @@ export default function DiscoverScreen() {
               />
               <View style={styles.bigCardText}>
                 <Text style={styles.bigCardTitle}>{h.title}</Text>
-                <Text style={styles.bigCardSubtitle}>{h.subtitle}</Text>
+                <Text style={styles.bigCardSubtitle}>{t(`home.${h.key}`)}</Text>
               </View>
             </Pressable>
           ))}
@@ -295,14 +266,10 @@ export default function DiscoverScreen() {
           ]}
           onPress={() => router.push("/life")}
           accessibilityRole="button"
-          accessibilityLabel="Tekne, araç ve konaklama hizmetlerini aç"
+          accessibilityLabel={t("home.services")}
         >
           <View style={{ flex: 1, gap: 4 }}>
-            <Text style={styles.servicesKicker}>Book & Rent</Text>
-            <Text style={styles.servicesTitle}>Tekne · Araç · Günlük Ev</Text>
-            <Text style={styles.servicesSub}>
-              Sağlık · Emlak · Konaklama seçeneklerini keşfet
-            </Text>
+            <Text style={styles.servicesTitle}>{t("home.services")}</Text>
           </View>
           <View style={styles.servicesArrow}>
             <Feather name="arrow-right" size={20} color="#fff" />
@@ -311,54 +278,12 @@ export default function DiscoverScreen() {
 
         <BlogTeaser />
 
-        <View style={styles.sectionTitleRow}>
-          <View style={{ flex: 1 }}>
+        {newsAvailable && topNews.length > 0 && (
+          <View style={{ paddingHorizontal: 20, gap: 10 }}>
             <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              Şu an İzmir'de
+              {t("news.title")}
             </Text>
-            <Text
-              style={[styles.sectionTitleEn, { color: colors.mutedForeground }]}
-            >
-              Doğrulanmış şehir gündemi
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => router.push("/news")}
-            accessibilityRole="button"
-            accessibilityLabel="Tüm İzmir haberlerini aç"
-          >
-            <Text style={[styles.linkText, { color: colors.accent }]}>
-              Tümü
-            </Text>
-          </Pressable>
-        </View>
-
-        <View style={{ paddingHorizontal: 20, gap: 10 }}>
-          {topNews.length === 0 ? (
-            <View
-              style={[
-                styles.emptyBox,
-                { backgroundColor: colors.card, borderColor: colors.border },
-              ]}
-            >
-              <Feather name="radio" size={20} color={colors.mutedForeground} />
-              <Text
-                style={{
-                  color: colors.mutedForeground,
-                  fontFamily: "Inter_500Medium",
-                }}
-              >
-                {newsLoading
-                  ? "Haberler yükleniyor…"
-                  : newsError
-                    ? newsError
-                    : newsAvailable
-                      ? "Henüz yayımlanmış haber yok."
-                      : "Doğrulanmış haber kaynağı bağlı değil."}
-              </Text>
-            </View>
-          ) : (
-            topNews.map((n) => (
+            {topNews.map((n) => (
               <Pressable
                 key={n.id}
                 onPress={() => router.push("/news")}
@@ -412,17 +337,28 @@ export default function DiscoverScreen() {
                   {n.summary}
                 </Text>
               </Pressable>
-            ))
-          )}
-        </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    flexGrow: 1,
+    maxWidth: "100%",
+    gap: 8,
+  },
   headerRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
     alignItems: "center",
     paddingHorizontal: 20,
     marginBottom: 16,

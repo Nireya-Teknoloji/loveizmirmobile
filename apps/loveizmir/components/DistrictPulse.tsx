@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -24,6 +25,7 @@ const SCORE_KEYS: { key: keyof District["scores"]; label: string }[] = [
 ];
 
 export function DistrictPulse() {
+  const { t } = useLanguage();
   const colors = useColors();
   const { award } = useLoveScore();
   const { trackDistrict } = usePreferences();
@@ -44,10 +46,10 @@ export function DistrictPulse() {
     <View style={styles.wrap}>
       <View style={styles.header}>
         <Text style={[styles.kicker, { color: colors.accent }]}>
-          BÖLGE NABZI · DISTRICT PULSE
+          {t("home.districts")}
         </Text>
         <Text style={[styles.title, { color: colors.foreground }]}>
-          Her ilçenin kendi kişiliği var
+          {t("home.local")}
         </Text>
       </View>
 

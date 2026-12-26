@@ -54,6 +54,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setLanguage = useCallback((code: LanguageCode) => {
+    if (!isValidLang(code)) return;
     setLanguageState(code);
     void setString(STORAGE_KEY, code);
   }, []);
