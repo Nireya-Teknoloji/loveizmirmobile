@@ -1010,9 +1010,11 @@ function LanguagePicker({ colors }: { colors: ReturnType<typeof useColors> }) {
 function AccountAction({
   deletion = false,
   submit,
+  onDeleted,
 }: {
   deletion?: boolean;
   submit: () => Promise<unknown>;
+  onDeleted?: () => Promise<void>;
 }) {
   const colors = useColors();
   const { t } = useLanguage();
@@ -1028,6 +1030,12 @@ function AccountAction({
     busy.current = true;
     setStatus("pending");
     const result = await submitAccountRequest(submit);
+    if (result === "deleted") {
+      // Hesap artık yok: cihazdaki oturum da kapanır, ekran girişe döner.
+      Alert.alert(t("account.deletedNow"));
+      await onDeleted?.();
+      return;
+    }
     busy.current = result === "accepted";
     setStatus(result);
   };
@@ -1096,7 +1104,11 @@ function AccountAction({
 
 function SettingsSection({ colors }: { colors: ReturnType<typeof useColors> }) {
   const exportData = useQueueMeDataExport();
-  const deleteAcc = useQueueMeAccountDeletion();
+  // Onay metni gidince sunucu hesabı hemen ve kalıcı siler; gitmezse talep ekibin sırasına düşer.
+  const deleteAcc = useQueueMeAccountDeletion({
+    request: { body: JSON.stringify({ onay: "HESABIMI SIL" }) },
+  });
+  const { logout } = useAuth();
   const { t } = useLanguage();
   return (
     <View style={[styles.sectionContainer, { gap: 24 }]}>
@@ -1107,7 +1119,11 @@ function SettingsSection({ colors }: { colors: ReturnType<typeof useColors> }) {
           {t("account.data")}
         </Text>
         <AccountAction submit={() => exportData.mutateAsync()} />
-        <AccountAction deletion submit={() => deleteAcc.mutateAsync()} />
+        <AccountAction
+          deletion
+          submit={() => deleteAcc.mutateAsync()}
+          onDeleted={logout}
+        />
       </View>
     </View>
   );

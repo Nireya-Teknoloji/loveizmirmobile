@@ -199,6 +199,38 @@ test("account deletion waits for confirmation, prevents double submit and retrie
   assert.match(page.render().text, /deletion request is queued/);
 });
 
+test("account deletion sends the confirmation text, then signs the person out", async () => {
+  let options,
+    signedOut = 0;
+  const page = screen("app/profile.tsx", {
+    language: "en",
+    api: {
+      useQueueMeAccountDeletion: (o) => {
+        options = o;
+        return { mutateAsync: async () => envelope({ deleted: true, mode: "deleted" }) };
+      },
+    },
+    modules: {
+      "@/lib/auth": {
+        useAuth: () => ({
+          user: { id: "u1" },
+          login() {},
+          logout: async () => void signedOut++,
+          isAuthenticated: true,
+        }),
+      },
+    },
+  });
+  page.render().byId("profile-settings").onPress();
+  page.render().byId("delete-account-btn").onPress();
+  assert.deepEqual(JSON.parse(options.request.body), { onay: "HESABIMI SIL" });
+  assert.equal(signedOut, 0);
+  page.alerts[0][2][1].onPress();
+  await new Promise(setImmediate);
+  assert.equal(signedOut, 1);
+  assert.match(page.alerts[1][0], /have been deleted/);
+});
+
 for (const { hook, button, success, failure } of [
   {
     hook: "useQueueMeAccountDeletion",
