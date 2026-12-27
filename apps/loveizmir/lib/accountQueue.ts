@@ -1,4 +1,4 @@
-type QueueResult = "accepted" | "failed";
+type QueueResult = "accepted" | "failed" | "deleted";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -37,6 +37,8 @@ export async function submitAccountRequest(
     ) {
       return "failed";
     }
+    // Sunucu hesabı beklemeden sildi (POST /me/delete-account, onay metniyle).
+    if (data.deleted === true) return "deleted";
     if (nestedRequest && "state" in nestedRequest) {
       const { state } = nestedRequest;
       return typeof state === "string" &&
