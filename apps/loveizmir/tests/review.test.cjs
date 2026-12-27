@@ -42,6 +42,7 @@ function screen(
     params = {},
     visible = [],
     catalog,
+    useListings = () => ({ items: [] }),
     native = false,
     user = { id: "member" },
     login,
@@ -96,6 +97,7 @@ function screen(
     "@/hooks/useServiceCatalog": {
       useServiceCatalog: () => catalog ?? {
         visible,
+        hiddenListingFailures: [],
         items: () => [],
         places: { boat: { items: [] } },
       },
@@ -104,7 +106,8 @@ function screen(
       useLanguage: () => ({ language, t: (k) => i18n.translate(language, k) }),
     },
     "@/contexts/BlogContext": { useBlog: () => ({ posts: [] }) },
-    "@/contexts/ListingsContext": { useListings: () => ({ items: [] }) },
+    "@/contexts/ListingsContext": { useListings },
+    "@/lib/services": { LISTING_CATEGORIES: [] },
     "@/hooks/useAiSuggestions": {
       useAiSuggestions: () => ({ available: false }),
     },
@@ -463,16 +466,16 @@ test("voice availability requires HTTP success and boolean switches", async () =
     });
   }
 });
-function rentalCatalog(user, { isLoading = false, blocked } = {}) {
+function rentalCatalog(user, { isLoading = false, blocked, useListings, usePlaces } = {}) {
   const listing = { id: "1", title: "Urla turu", provider: "Deniz", features: [] };
   const { ServiceCatalogProvider } = load("hooks/useServiceCatalog.tsx", {
     react: { createContext: () => ({ Provider: "Provider" }) },
     "@/lib/auth": { useAuth: () => ({ user, isLoading }) },
     "@/lib/serviceAvailability": services,
     "@/contexts/ListingsContext": {
-      useListings: (cat) => ({ items: cat === "boat" ? [listing] : [] }),
+      useListings: useListings ?? ((cat) => ({ items: cat === "boat" ? [listing] : [] })),
     },
-    "@/hooks/usePlaces": { usePlaces: () => ({ items: [] }) },
+    "@/hooks/usePlaces": { usePlaces: usePlaces ?? (() => ({ items: [] })) },
     "@tanstack/react-query": {
       useQueryClient: () => ({}),
       useQuery: ({ enabled }) => {
@@ -483,6 +486,60 @@ function rentalCatalog(user, { isLoading = false, blocked } = {}) {
   });
   return ServiceCatalogProvider({}).props.value;
 }
+
+for (const hasPlaces of [true, false]) {
+  test(`failed first listing load can be retried ${hasPlaces ? "with" : "without"} places`, () => {
+    const calls = [];
+    const boat = { items: [], loading: false, error: "offline" };
+    const useListings = (cat) => ({
+      ...(cat === "boat" ? boat : { items: [], loading: false, error: null }),
+      refresh: () => calls.push(cat),
+    });
+    const usePlaces = (cat) => ({
+      items: hasPlaces && cat === "boat" ? [{ id: "marina" }] : [],
+      refresh: () => calls.push("places"),
+    });
+    function render() {
+      const catalog = rentalCatalog(null, { useListings, usePlaces });
+      assert.deepEqual(catalog.visible, hasPlaces ? ["boat"] : []);
+      return screen("app/(tabs)/life.tsx", { catalog, useListings, user: null }).render();
+    }
+    const retry = () => render().nodes.find((n) =>
+      n.type === "Pressable" && n.props.accessibilityLabel === "Tekne. İlanlar yüklenemedi. Yeniden dene"
+    )?.props;
+    const button = retry();
+    assert.ok(button && !button.disabled);
+    button.onPress();
+    assert.deepEqual(calls, ["boat"]);
+
+    boat.error = null;
+    boat.loading = true;
+    const pending = retry();
+    assert.ok(!pending || pending.disabled);
+    boat.loading = false;
+    assert.equal(retry(), undefined);
+  });
+}
+
+test("visible and hidden listing failures have distinct retry actions", () => {
+  const calls = [];
+  const useListings = (cat) => ({
+    items: [], error: "offline", loading: false, refresh: () => calls.push(cat),
+  });
+  const usePlaces = (cat) => ({ items: cat === "boat" ? [{ id: "marina" }] : [] });
+  const catalog = rentalCatalog(null, { useListings, usePlaces });
+  const { nodes } = screen("app/(tabs)/life.tsx", {
+    catalog, useListings, user: null, language: "en",
+  }).render();
+  const retry = (categories) => nodes.find((n) =>
+    n.type === "Pressable" &&
+    n.props.accessibilityLabel === `${categories}. ${i18n.translate("en", "listing.retry")}`
+  ).props.onPress();
+  retry("Boat");
+  assert.deepEqual(calls, ["boat"]);
+  retry("Car, Stay");
+  assert.deepEqual(calls, ["boat", "car", "stay"]);
+});
 
 test("guests see rental listings without a moderation query and sign in to report or block", () => {
   const catalog = rentalCatalog(null);

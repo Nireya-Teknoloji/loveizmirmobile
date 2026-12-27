@@ -141,7 +141,7 @@ export default function ServicesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
-  const { visible } = useServiceCatalog();
+  const { visible, hiddenListingFailures } = useServiceCatalog();
   const params = useLocalSearchParams<{ seg?: string }>();
   const [selected, setSeg] = useState<string | undefined>(params.seg);
   useEffect(() => setSeg(params.seg), [params.seg]);
@@ -225,6 +225,9 @@ export default function ServicesScreen() {
         contentContainerStyle={{ paddingBottom: bottomInset }}
         showsVerticalScrollIndicator={false}
       >
+        {hiddenListingFailures.length > 0 && (
+          <ListingRetry failures={hiddenListingFailures} />
+        )}
         {seg === "marketplace" && <MarketplaceSection colors={colors} query={market} />}
         {seg === "boat" && (
           <RentalSection cat="boat" colors={colors}  />
@@ -422,6 +425,31 @@ const HERO_IMGS = [
   require("../../assets/images/apartment.png"),
 ];
 
+function ListingRetry({ failures }: {
+  failures: { key: ListingCat; refresh: () => Promise<void> }[];
+}) {
+  const { t } = useLanguage();
+  const colors = useColors();
+  const categories = failures.map(({ key }) => t(`category.${key}`)).join(", ");
+  return (
+    <Pressable
+      onPress={() => failures.forEach(({ refresh }) => void refresh())}
+      accessibilityRole="button"
+      accessibilityLabel={`${categories}. ${t("listing.retry")}`}
+      style={[
+        styles.errorWrap,
+        { marginTop: 12, backgroundColor: colors.secondary, borderColor: colors.border },
+      ]}
+    >
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.refreshKicker, { color: colors.accent }]}>{categories}</Text>
+        <Text style={[styles.refreshSub, { color: colors.foreground }]}>{t("listing.retry")}</Text>
+      </View>
+      <Feather name="refresh-cw" size={16} color={colors.accent} />
+    </Pressable>
+  );
+}
+
 function RentalSection({
   cat,
   colors,
@@ -463,6 +491,9 @@ function RentalSection({
         </View>
       </View>
 
+      {!listings.length && state.error && (
+        <ListingRetry failures={[{ key: cat, refresh: state.refresh }]} />
+      )}
       {!!listings.length && <View style={styles.refreshRow}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.refreshKicker, { color: colors.accent }]}>
@@ -473,7 +504,7 @@ function RentalSection({
           onPress={() => state.refresh()}
           disabled={state.loading}
           accessibilityRole="button"
-          accessibilityLabel="Yenile"
+          accessibilityLabel={t("listing.refresh")}
           style={[
             styles.refreshBtn,
             { backgroundColor: colors.secondary, borderColor: colors.border },

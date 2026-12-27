@@ -49,6 +49,10 @@ function useCatalog() {
   const visible = rentalKeys.filter(
     (key) => places[key].items.length || items(key).length,
   );
+  // Categories without places or listings have no tab for an inline retry.
+  const hiddenListingFailures = rentalKeys
+    .filter((key) => !visible.includes(key) && listings[key].error)
+    .map((key) => ({ key, refresh: listings[key].refresh }));
 
   async function moderate(listing: Listing, action: "report" | "block") {
     const publisher = publisherKey(listing);
@@ -67,7 +71,7 @@ function useCatalog() {
     }
   }
 
-  return { places, visible, items, moderate };
+  return { places, visible, items, moderate, hiddenListingFailures };
 }
 
 const Catalog = createContext<ReturnType<typeof useCatalog> | null>(null);
