@@ -19,7 +19,8 @@ export async function submitAccountRequest(
     )
       return "failed";
     const data = response.data;
-    const request = isRecord(data.request) ? data.request : data;
+    const nestedRequest = isRecord(data.request) ? data.request : undefined;
+    const request = nestedRequest ?? data;
     const flags = [
       data.success,
       data.queued,
@@ -35,6 +36,13 @@ export async function submitAccountRequest(
       ["FAILED", "REJECTED", "ERROR", "CANCELLED"].includes(status)
     ) {
       return "failed";
+    }
+    if (nestedRequest && "state" in nestedRequest) {
+      const { state } = nestedRequest;
+      return typeof state === "string" &&
+        ["QUEUED", "PROCESSING", "COMPLETED"].includes(state.toUpperCase())
+        ? "accepted"
+        : "failed";
     }
     return flags.includes(true) ||
       ["ACCEPTED", "PENDING", "QUEUED", "REQUESTED"].includes(status)
