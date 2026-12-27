@@ -199,6 +199,52 @@ test("account deletion waits for confirmation, prevents double submit and retrie
   assert.match(page.render().text, /deletion request is queued/);
 });
 
+for (const { hook, button, success, failure } of [
+  {
+    hook: "useQueueMeAccountDeletion",
+    button: "delete-account-btn",
+    success: "Hesap silme talebiniz sıraya alındı.",
+    failure: "Hesap silme talebi doğrulanamadı.",
+  },
+  {
+    hook: "useQueueMeDataExport",
+    button: "data-export-btn",
+    success: "Veri dışa aktarma talebiniz sıraya alındı.",
+    failure: "Veri dışa aktarma talebi doğrulanamadı.",
+  },
+]) {
+  test(`${button} shows errors for failed and empty responses, then confirms QUEUED`, async () => {
+    let response;
+    const page = screen("app/profile.tsx", {
+      api: { [hook]: () => ({ mutateAsync: async () => response }) },
+    });
+    page.render().byId("profile-settings").onPress();
+    for (const [result, expected] of [
+      [envelope({ request: { state: "FAILED" } }), failure],
+      [envelope({}), failure],
+      [null, failure],
+      [envelope({ request: { state: "QUEUED" } }), success],
+    ]) {
+      response = result;
+      page.render().byId(button).onPress();
+      if (button === "delete-account-btn") page.alerts.at(-1)[2][1].onPress();
+      await new Promise(setImmediate);
+      const { text } = page.render();
+      assert.ok(text.includes(expected), expected);
+      assert.ok(!text.includes(expected === success ? failure : success));
+    }
+  });
+}
+
+test("account request state recognizes processing and completion", async () => {
+  for (const state of ["PROCESSING", "COMPLETED"]) {
+    assert.equal(
+      await queue.submitAccountRequest(async () => envelope({ request: { state } })),
+      "accepted",
+    );
+  }
+});
+
 test("export failures and invalid member responses cannot signal success", async () => {
   for (const result of [
     null,
@@ -208,6 +254,9 @@ test("export failures and invalid member responses cannot signal success", async
     envelope({ accepted: false }),
     envelope({ queued: false }),
     envelope({ status: "REJECTED" }),
+    envelope({ success: true, request: { state: "UNKNOWN" } }),
+    envelope({ queued: true, request: { state: "FAILED" } }),
+    envelope({ request: { state: "QUEUED", error: "failed" } }),
     { ...ok, error: "no" },
   ])
     assert.equal(
