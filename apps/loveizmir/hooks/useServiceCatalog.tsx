@@ -44,6 +44,9 @@ function useCatalog() {
   };
   // Only a confirmed guest can browse without a member's block list.
   const blocked = !user && !isLoading ? [] : moderation.data;
+  const retryModeration = user && moderation.isError && !moderation.isFetching
+    ? () => void moderation.refetch()
+    : undefined;
   const items = (key: keyof typeof listings) =>
     visibleListings(listings[key].items, blocked);
   const visible = rentalKeys.filter(
@@ -53,6 +56,9 @@ function useCatalog() {
   const hiddenListingFailures = rentalKeys
     .filter((key) => !visible.includes(key) && listings[key].error)
     .map((key) => ({ key, refresh: listings[key].refresh }));
+  const placeFailures = rentalKeys
+    .filter((key) => !places[key].items.length && places[key].error)
+    .map((key) => ({ key, refresh: places[key].refresh }));
 
   async function moderate(listing: Listing, action: "report" | "block") {
     const publisher = publisherKey(listing);
@@ -71,7 +77,7 @@ function useCatalog() {
     }
   }
 
-  return { places, visible, items, moderate, hiddenListingFailures };
+  return { places, visible, items, moderate, hiddenListingFailures, placeFailures, retryModeration };
 }
 
 const Catalog = createContext<ReturnType<typeof useCatalog> | null>(null);

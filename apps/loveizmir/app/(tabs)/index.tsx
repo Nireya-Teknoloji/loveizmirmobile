@@ -96,19 +96,19 @@ function BlogTeaser() {
   const colors = useColors();
   const { t } = useLanguage();
   const router = useRouter();
-  const { posts } = useBlog();
+  const { posts, error, refresh } = useBlog();
   const today = posts[0];
-  if (!today) return null;
+  if (!today && !error) return null;
 
   return (
     <Pressable
-      onPress={() => router.push("/blog")}
+      onPress={() => today ? router.push("/blog") : void refresh()}
       style={[
         styles.blogTeaser,
         { backgroundColor: colors.card, borderColor: colors.border },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={t("home.blog")}
+      accessibilityLabel={today ? t("home.blog") : `${t("home.blog")}. ${t("common.tryAgain")}`}
     >
       <View style={[styles.blogIcon, { backgroundColor: colors.aegeanDeep }]}>
         <Feather name="book-open" size={18} color="#fff" />
@@ -121,7 +121,7 @@ function BlogTeaser() {
           style={[styles.blogTitle, { color: colors.foreground }]}
           numberOfLines={2}
         >
-          {today.title}
+          {today?.title ?? t("common.tryAgain")}
         </Text>
         {!!today?.subtitle && (
           <Text

@@ -42,6 +42,7 @@ function screen(
     params = {},
     visible = [],
     catalog,
+    blog = { posts: [] },
     useListings = () => ({ items: [] }),
     native = false,
     user = { id: "member" },
@@ -98,6 +99,7 @@ function screen(
       useServiceCatalog: () => catalog ?? {
         visible,
         hiddenListingFailures: [],
+        placeFailures: [],
         items: () => [],
         places: { boat: { items: [] } },
       },
@@ -105,7 +107,7 @@ function screen(
     "@/contexts/LanguageContext": {
       useLanguage: () => ({ language, t: (k) => i18n.translate(language, k) }),
     },
-    "@/contexts/BlogContext": { useBlog: () => ({ posts: [] }) },
+    "@/contexts/BlogContext": { useBlog: () => blog },
     "@/contexts/ListingsContext": { useListings },
     "@/lib/services": { LISTING_CATEGORIES: [] },
     "@/hooks/useAiSuggestions": {
@@ -141,6 +143,9 @@ function screen(
     return {
       nodes,
       text: nodes.filter((n) => typeof n === "string").join(" "),
+      button: (label) => nodes.find((n) =>
+        n.props?.accessibilityRole === "button" && n.props.accessibilityLabel === label
+      )?.props,
       byId: (id) => nodes.find((n) => n.props?.testID === id)?.props,
     };
   }
@@ -275,6 +280,79 @@ test("discover wraps header controls, hides empty services and unconnected news"
   assert.match(text, /Love İzmir/);
   assert.doesNotMatch(text, /Welcome|Highlights|Tekne|Haber|Book/);
 });
+test("a failed first daily read can be retried from Discover", () => {
+  let calls = 0;
+  const blog = { posts: [], error: "offline", refresh: () => calls++ };
+  const page = screen("app/(tabs)/index.tsx", { blog });
+  const label = "Günün yazısı. Tekrar Dene";
+  page.render().button(label).onPress();
+  assert.equal(calls, 1);
+  blog.error = null;
+  assert.equal(page.render().button(label), undefined);
+});
+
+for (const [seg, type, label] of [
+  ["marketplace", undefined, "Pazar"],
+  ["medical", "DENTAL", "Sağlık"],
+  ["estate", "PROPERTY", "Emlak"],
+]) {
+  test(`${seg} keeps its tab and refresh action after a first load error`, () => {
+    const calls = [];
+    const failed = { isError: true, isFetched: true };
+    const page = screen("app/(tabs)/life.tsx", {
+      params: { seg },
+      api: {
+        useListMarketplaceProducts: (params) => ({
+          ...(params?.productType === type ? failed : { data: empty }),
+          refetch: () => calls.push(params?.productType),
+        }),
+      },
+    });
+    const tab = () => page.render().nodes.find((n) =>
+      n.props?.accessibilityRole === "tab" && n.props.accessibilityLabel === label
+    );
+    assert.ok(tab()?.props.accessibilityState.selected);
+    const refresh = page.render().button("Yenile");
+    assert.ok(refresh && !refresh.disabled);
+    refresh.onPress();
+    assert.deepEqual(calls, [type]);
+    Object.assign(failed, { isError: false, isLoading: true });
+    assert.ok(page.render().button("Yenile").disabled);
+    Object.assign(failed, { isLoading: false, data: empty });
+    assert.equal(tab(), undefined);
+  });
+}
+
+test("one retry covers both failed and malformed queries in the same tab", () => {
+  const calls = [];
+  const page = screen("app/(tabs)/life.tsx", {
+    params: { seg: "medical" },
+    api: {
+      useListMarketplaceProducts: ({ productType } = {}) => ({
+        isError: productType === "DENTAL",
+        data: productType === "HEALTH_SERVICE" ? { error: "offline" } : empty,
+        refetch: () => calls.push(productType),
+      }),
+    },
+  });
+  page.render().button("Yenile").onPress();
+  assert.deepEqual(calls, ["HEALTH_SERVICE", "DENTAL"]);
+});
+
+test("malformed product responses can be retried without opening empty tabs", () => {
+  let calls = 0;
+  const query = { data: { error: "offline" }, refetch: () => calls++ };
+  const page = screen("app/(tabs)/life.tsx", {
+    api: { useListMarketplaceProducts: (p) => p ? { data: empty } : query },
+  });
+  const label = "Ürünler yüklenemedi. Yeniden dene";
+  page.render().button(label).onPress();
+  assert.equal(calls, 1);
+  query.data = envelope({ items: [{ id: "1", titleTr: "Tur", productType: "BOAT" }] });
+  assert.match(page.render().text, /Pazar.*Tur/);
+  assert.equal(page.render().button(label), undefined);
+});
+
 test("empty or malformed product data never exposes an empty market", () => {
   for (const data of [
     undefined,
@@ -466,7 +544,7 @@ test("voice availability requires HTTP success and boolean switches", async () =
     });
   }
 });
-function rentalCatalog(user, { isLoading = false, blocked, useListings, usePlaces } = {}) {
+function rentalCatalog(user, { isLoading = false, blocked, moderation, useListings, usePlaces } = {}) {
   const listing = { id: "1", title: "Urla turu", provider: "Deniz", features: [] };
   const { ServiceCatalogProvider } = load("hooks/useServiceCatalog.tsx", {
     react: { createContext: () => ({ Provider: "Provider" }) },
@@ -480,12 +558,49 @@ function rentalCatalog(user, { isLoading = false, blocked, useListings, usePlace
       useQueryClient: () => ({}),
       useQuery: ({ enabled }) => {
         assert.equal(enabled, !!user);
-        return { data: blocked };
+        return { data: blocked, ...moderation };
       },
     },
   });
   return ServiceCatalogProvider({}).props.value;
 }
+
+test("a moderation failure has one retry and never reveals unfiltered member listings", () => {
+  let calls = 0;
+  const member = { id: "member" };
+  const moderation = { isError: true, refetch: () => calls++ };
+  const label = "Engellenen ilan verenler yüklenemedi. Yeniden dene";
+  function render(user, blocked, usePlaces) {
+    const catalog = rentalCatalog(user, { moderation, blocked, usePlaces });
+    return screen("app/(tabs)/life.tsx", { user, catalog }).render();
+  }
+  for (const places of [undefined, () => ({ items: [{ id: "marina" }] })]) {
+    const page = render(member, undefined, places);
+    assert.doesNotMatch(page.text, /Urla turu/);
+    assert.equal(page.nodes.filter((n) => n.props?.accessibilityLabel === label).length, 1);
+    page.button(label).onPress();
+  }
+  assert.equal(calls, 2);
+  assert.equal(render(null).button(label), undefined);
+  moderation.isFetching = true;
+  assert.equal(render(member).button(label), undefined);
+  Object.assign(moderation, { isError: false, isFetching: false });
+  assert.doesNotMatch(render(member, ["name:deniz"]).text, /Urla turu/);
+  assert.match(render(member, []).text, /Urla turu/);
+  assert.equal(render(member, []).button(label), undefined);
+});
+
+test("failed places can be retried in visible and hidden rental categories", () => {
+  const calls = [];
+  const usePlaces = (cat) => ({
+    items: [], error: cat === "car" ? null : "offline", refresh: () => calls.push(cat),
+  });
+  const catalog = rentalCatalog(null, { usePlaces });
+  assert.deepEqual(catalog.visible, ["boat"]);
+  const page = screen("app/(tabs)/life.tsx", { catalog, user: null }).render();
+  page.button("Tekne, Konaklama. İşletmeler yüklenemedi. Yeniden dene").onPress();
+  assert.deepEqual(calls, ["boat", "hotel"]);
+});
 
 for (const hasPlaces of [true, false]) {
   test(`failed first listing load can be retried ${hasPlaces ? "with" : "without"} places`, () => {

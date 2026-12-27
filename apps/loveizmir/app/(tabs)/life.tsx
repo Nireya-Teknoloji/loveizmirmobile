@@ -133,15 +133,27 @@ const SEGMENTS: {
   { key: "list", icon: "plus-circle" },
 ];
 
-function hasProducts(response: unknown) {
-  return !!parseMarketplaceListEnvelope(response)?.length;
+function showProductTab(query: ProductsQuery) {
+  // During a retry without cached data React Query switches back to loading.
+  return query.isError || (query.isLoading && query.isFetched) ||
+    !!parseMarketplaceListEnvelope(query.data)?.length;
+}
+
+function productQueryFailed(query: ProductsQuery) {
+  return query.isError ||
+    (query.data !== undefined && parseMarketplaceListEnvelope(query.data) === null);
+}
+
+function refreshProducts(queries: ProductsQuery[]) {
+  const failed = queries.filter(productQueryFailed);
+  for (const query of failed.length ? failed : queries) void query.refetch();
 }
 
 export default function ServicesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { t } = useLanguage();
-  const { visible, hiddenListingFailures } = useServiceCatalog();
+  const { visible, hiddenListingFailures, placeFailures, retryModeration } = useServiceCatalog();
   const params = useLocalSearchParams<{ seg?: string }>();
   const [selected, setSeg] = useState<string | undefined>(params.seg);
   useEffect(() => setSeg(params.seg), [params.seg]);
@@ -157,15 +169,20 @@ export default function ServicesScreen() {
     useListMarketplaceProducts(marketplaceParams("REAL_ESTATE_PROJECT")),
     useListMarketplaceProducts(marketplaceParams("DEVELOPER_SERVICE")),
   ];
+  const productGroups = { marketplace: [market], medical, estate };
   const segments = SEGMENTS.filter(({ key }) => {
     switch (key) {
-      case "marketplace": return hasProducts(market.data);
-      case "medical": return medical.some((q) => hasProducts(q.data));
-      case "estate": return estate.some((q) => hasProducts(q.data));
+      case "marketplace":
+      case "medical":
+      case "estate": return productGroups[key].some(showProductTab);
       case "list": return true;
       default: return visible.includes(key);
     }
   });
+  const malformedProducts = Object.entries(productGroups)
+    .filter(([key]) => !segments.some((s) => s.key === key))
+    .flatMap(([, queries]) => queries)
+    .filter((q) => !q.isFetching && productQueryFailed(q));
   const seg = selectSegment(selected, segments.map((s) => s.key));
   const resolving = seg === "list" && selected !== "list" &&
     [market, ...medical, ...estate].some((q) => q.isLoading);
@@ -225,9 +242,14 @@ export default function ServicesScreen() {
         contentContainerStyle={{ paddingBottom: bottomInset }}
         showsVerticalScrollIndicator={false}
       >
-        {hiddenListingFailures.length > 0 && (
-          <ListingRetry failures={hiddenListingFailures} />
+        {retryModeration && (
+          <ServiceRetry message={t("listing.retryModeration")} onRetry={retryModeration} />
         )}
+        {malformedProducts.length > 0 && (
+          <ServiceRetry message={t("listing.retryProducts")} onRetry={() => refreshProducts(malformedProducts)} />
+        )}
+        <ListingRetry failures={hiddenListingFailures} message={t("listing.retry")} />
+        <ListingRetry failures={placeFailures} message={t("listing.retryPlaces")} />
         {seg === "marketplace" && <MarketplaceSection colors={colors} query={market} />}
         {seg === "boat" && (
           <RentalSection cat="boat" colors={colors}  />
@@ -300,7 +322,7 @@ function MarketplaceSection({ colors, query }: {
           onPress={() => refetch()}
           disabled={isLoading || isRefetching}
           accessibilityRole="button"
-          accessibilityLabel="Yenile"
+          accessibilityLabel={t("listing.refresh")}
           style={[
             styles.refreshBtn,
             { backgroundColor: colors.secondary, borderColor: colors.border },
@@ -425,25 +447,40 @@ const HERO_IMGS = [
   require("../../assets/images/apartment.png"),
 ];
 
-function ListingRetry({ failures }: {
+function ListingRetry({ failures, message }: {
   failures: { key: ListingCat; refresh: () => Promise<void> }[];
+  message: string;
 }) {
   const { t } = useLanguage();
+  if (!failures.length) return null;
+  return (
+    <ServiceRetry
+      categories={failures.map(({ key }) => t(`category.${key}`)).join(", ")}
+      message={message}
+      onRetry={() => failures.forEach(({ refresh }) => void refresh())}
+    />
+  );
+}
+
+function ServiceRetry({ categories, message, onRetry }: {
+  categories?: string;
+  message: string;
+  onRetry: () => void;
+}) {
   const colors = useColors();
-  const categories = failures.map(({ key }) => t(`category.${key}`)).join(", ");
   return (
     <Pressable
-      onPress={() => failures.forEach(({ refresh }) => void refresh())}
+      onPress={onRetry}
       accessibilityRole="button"
-      accessibilityLabel={`${categories}. ${t("listing.retry")}`}
+      accessibilityLabel={categories ? `${categories}. ${message}` : message}
       style={[
         styles.errorWrap,
         { marginTop: 12, backgroundColor: colors.secondary, borderColor: colors.border },
       ]}
     >
       <View style={{ flex: 1 }}>
-        <Text style={[styles.refreshKicker, { color: colors.accent }]}>{categories}</Text>
-        <Text style={[styles.refreshSub, { color: colors.foreground }]}>{t("listing.retry")}</Text>
+        {categories && <Text style={[styles.refreshKicker, { color: colors.accent }]}>{categories}</Text>}
+        <Text style={[styles.refreshSub, { color: colors.foreground }]}>{message}</Text>
       </View>
       <Feather name="refresh-cw" size={16} color={colors.accent} />
     </Pressable>
@@ -492,7 +529,7 @@ function RentalSection({
       </View>
 
       {!listings.length && state.error && (
-        <ListingRetry failures={[{ key: cat, refresh: state.refresh }]} />
+        <ListingRetry failures={[{ key: cat, refresh: state.refresh }]} message={t("listing.retry")} />
       )}
       {!!listings.length && <View style={styles.refreshRow}>
         <View style={{ flex: 1 }}>
@@ -801,7 +838,6 @@ function MedicalSection({ colors, queries }: {
   const isLoading = q1.isLoading || q2.isLoading || q3.isLoading;
   const isError = q1.isError || q2.isError || q3.isError;
   const isRefetching = q1.isRefetching || q2.isRefetching || q3.isRefetching;
-  const refetch = () => { q1.refetch(); q2.refetch(); q3.refetch(); };
 
   const parsedGroups = [q1.data, q2.data, q3.data].map((response) =>
     response === undefined ? undefined : parseMarketplaceListEnvelope(response)
@@ -842,9 +878,10 @@ function MedicalSection({ colors, queries }: {
           </Text>
         </View>
         <Pressable
-          onPress={() => refetch()}
+          onPress={() => refreshProducts(queries)}
           disabled={isLoading || isRefetching}
           accessibilityRole="button"
+          accessibilityLabel={t("listing.refresh")}
           style={[
             styles.refreshBtn,
             { backgroundColor: colors.secondary, borderColor: colors.border },
@@ -909,7 +946,6 @@ function EstateSection({ colors, queries }: {
   const isLoading = q1.isLoading || q2.isLoading || q3.isLoading;
   const isError = q1.isError || q2.isError || q3.isError;
   const isRefetching = q1.isRefetching || q2.isRefetching || q3.isRefetching;
-  const refetch = () => { q1.refetch(); q2.refetch(); q3.refetch(); };
 
   const parsedGroups = [q1.data, q2.data, q3.data].map((response) =>
     response === undefined ? undefined : parseMarketplaceListEnvelope(response)
@@ -951,9 +987,10 @@ function EstateSection({ colors, queries }: {
           </Text>
         </View>
         <Pressable
-          onPress={() => refetch()}
+          onPress={() => refreshProducts(queries)}
           disabled={isLoading || isRefetching}
           accessibilityRole="button"
+          accessibilityLabel={t("listing.refresh")}
           style={[
             styles.refreshBtn,
             { backgroundColor: colors.secondary, borderColor: colors.border },
