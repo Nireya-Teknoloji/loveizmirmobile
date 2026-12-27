@@ -1,4 +1,4 @@
-# iOS Release · TEST_EPOSTA ve TEST_SIFRE çalıştırma ortamından gelir.
+# iOS Release · girişsiz.
 # lib/i18n.ts yalnız tr sunuyor. Profilde LanguagePicker bu durumda gizli.
 appId: com.nireya.loveizmir
 ---
@@ -13,82 +13,17 @@ appId: com.nireya.loveizmir
     permissions:
       notifications: unset
 
-# AuthBadge, common.signIn etiketiyle doğrudan OAuth oturumunu açar.
+# Uygulama girişsiz kullanılır; görsellerde hesap gerekmez.
 - extendedWaitUntil:
-    visible: "Giriş yap|Nirpax ile giriş yap|Sign in with Nirpax"
-    timeout: 30000
-- waitForAnimationToEnd
-- tapOn: "Giriş yap|Nirpax ile giriş yap|Sign in with Nirpax"
-- extendedWaitUntil:
-    visible: "Continue|Devam Et|Devam|Sürdür|E-posta adresiniz|Your email address|Nirpax ile devam et|Continue with Nirpax"
-    timeout: 20000
-    optional: true
-- runFlow:
-    when:
-      visible: "Continue|Devam Et|Devam|Sürdür"
-    commands:
-      - tapOn: "Continue|Devam Et|Devam|Sürdür"
-- waitForAnimationToEnd:
-    timeout: 5000
-- extendedWaitUntil:
-    visible: "E-posta adresiniz|Your email address|Nirpax ile devam et|Continue with Nirpax"
+    visible: "Giriş yap|Rehber"
     timeout: 45000
-- runFlow:
-    when:
-      visible: "E-posta adresiniz|Your email address"
-    commands:
-      - tapOn: "E-posta adresiniz|Your email address"
-      - runFlow:
-          when:
-            visible: "Sürdür|Continue"
-          commands:
-            - tapOn: "Sürdür|Continue"
-      - inputText: ${TEST_EPOSTA}
-      # Safari'de klavye çubuğunun örttüğü şifre alanını açığa çıkar.
-      - tapOn: "Hesabınıza giriş yapın|Sign in to your account"
-      - waitForAnimationToEnd
-      - tapOn: "Şifrenizi girin|Enter your password"
-      - waitForAnimationToEnd
-      - inputText: ${TEST_SIFRE}
-      - pressKey: Enter
-      - waitForAnimationToEnd:
-          timeout: 5000
-      - runFlow:
-          when:
-            visible: "Giriş Yap|Login"
-            notVisible: "Nirpax ile devam et|Continue with Nirpax"
-          commands:
-            - tapOn:
-                text: "Giriş Yap|Login"
-                index: 1
-                optional: true
-- extendedWaitUntil:
-    visible: "Şimdi Değil|Not Now|Hayır, teşekkürler|No thanks|Sonra|Bu Web Sitesi için Asla|Never|Nirpax ile devam et|Continue with Nirpax|Çıkış yap|Şimdi değil|İzin [Vv]erme|Don’t Allow|Don't Allow"
-    timeout: 30000
-- tapOn:
-    text: "Şimdi Değil|Not Now|Hayır, teşekkürler|No thanks|Sonra|Bu Web Sitesi için Asla|Never"
-    optional: true
-- extendedWaitUntil:
-    visible: "Nirpax ile devam et|Continue with Nirpax|Çıkış yap|Şimdi değil|İzin [Vv]erme|Don’t Allow|Don't Allow"
-    timeout: 30000
-- runFlow:
-    when:
-      visible: "Nirpax ile devam et|Continue with Nirpax"
-    commands:
-      - tapOn: "Nirpax ile devam et|Continue with Nirpax"
-- extendedWaitUntil:
-    visible: "Çıkış yap|Şimdi değil|İzin [Vv]erme|Don’t Allow|Don't Allow|Not Now"
-    timeout: 45000
-# Bildirim ön sorusu, iOS konum/bildirim ve yapay zekâ izinleri.
 - repeat:
     times: 3
     commands:
       - tapOn:
           text: "Şimdi [Dd]eğil|Not Now|İzin [Vv]erme|Don’t Allow|Don't Allow"
           optional: true
-- extendedWaitUntil:
-    visible: "Çıkış yap"
-    timeout: 30000
+- waitForAnimationToEnd
 
 # Keşfet · hesap adını kadraj dışında bırak. Urla, DistrictPulse'ın ilk kartı.
 - scrollUntilVisible:
@@ -100,9 +35,8 @@ appId: com.nireya.loveizmir
 - extendedWaitUntil:
     visible: "Her ilçenin kendi kişiliği var"
     timeout: 15000
-- hideKeyboard
 - waitForAnimationToEnd
-- assertNotVisible: "Çıkış yap"
+- assertNotVisible: "Giriş yap"
 - takeScreenshot: magaza-1-tr
 
 # Rehber · hazır gurme rotasını duraklarıyla göster.
@@ -118,7 +52,6 @@ appId: com.nireya.loveizmir
 - extendedWaitUntil:
     visible: ".*08:00 – 12:00.*"
     timeout: 15000
-- hideKeyboard
 - waitForAnimationToEnd
 - takeScreenshot: magaza-2-tr
 
@@ -127,7 +60,6 @@ appId: com.nireya.loveizmir
 - extendedWaitUntil:
     visible: "Adnan Menderes Havalimanı"
     timeout: 15000
-- hideKeyboard
 - waitForAnimationToEnd
 - takeScreenshot: magaza-3-tr
 
@@ -145,7 +77,6 @@ appId: com.nireya.loveizmir
 - extendedWaitUntil:
     visible: ".*Çeşme & Alaçatı.*"
     timeout: 15000
-- hideKeyboard
 - waitForAnimationToEnd
 - takeScreenshot: magaza-4-tr
 
@@ -155,6 +86,5 @@ appId: com.nireya.loveizmir
     visible: "Kişilik skorları"
     timeout: 15000
 - assertVisible: "Marina kültürü · Beach club · Yat"
-- hideKeyboard
 - waitForAnimationToEnd
 - takeScreenshot: magaza-5-tr
