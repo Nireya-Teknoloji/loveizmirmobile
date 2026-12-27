@@ -1,6 +1,5 @@
 import { ServiceCatalogProvider } from "@/hooks/useServiceCatalog";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useNews } from "@/contexts/NewsContext";
 import { BlurView } from "expo-blur";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Tabs } from "expo-router";
@@ -16,7 +15,6 @@ import { useColors } from "@/hooks/useColors";
 function NativeTabLayout() {
   const colors = useColors();
   const { t } = useLanguage();
-  const { available } = useNews();
   const { isDark } = useTheme();
 
   return (
@@ -43,7 +41,7 @@ function NativeTabLayout() {
         <Icon sf={{ default: "map", selected: "map.fill" }} />
         <Label>{t("tab.guide")}</Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="news" hidden={!available}>
+      <NativeTabs.Trigger name="news">
         <Icon sf={{ default: "newspaper", selected: "newspaper.fill" }} />
         <Label>{t("tab.news")}</Label>
       </NativeTabs.Trigger>
@@ -58,7 +56,6 @@ function NativeTabLayout() {
 function ClassicTabLayout() {
   const colors = useColors();
   const { t } = useLanguage();
-  const { available } = useNews();
   const { isDark } = useTheme();
   const isIOS = Platform.OS === "ios";
   const isWeb = Platform.OS === "web";
@@ -123,7 +120,6 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="news"
         options={{
-          href: available ? "/news" : null,
           title: t("tab.news"),
           tabBarIcon: ({ color }) =>
             isIOS ? (

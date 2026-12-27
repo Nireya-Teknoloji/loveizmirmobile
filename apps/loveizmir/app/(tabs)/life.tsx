@@ -789,7 +789,7 @@ function ListingCard({
           ))}
         </View>
       )}
-      {!!listing.url && !!listing.priceFrom && (
+      {typeof listing.priceFrom === "string" && !!listing.priceFrom.trim() && (
         <View style={styles.priceRow}>
           <Text style={[styles.priceLabel, { color: colors.mutedForeground }]}>
             Başlangıç

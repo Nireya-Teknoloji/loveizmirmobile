@@ -12,7 +12,6 @@ import React, {
 import { usePathname } from "expo-router";
 import { useGetIzmirAiWidgetStatus, getGetIzmirAiWidgetStatusQueryKey } from "@workspace/api-client-react";
 
-import { useNews } from "@/contexts/NewsContext";
 import { useAiBrain } from "@/contexts/AiBrainContext";
 import { INTELLIGENCE_MODES } from "@/lib/izmirKnowledge";
 import {
@@ -143,7 +142,6 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
   const { language, t } = useLanguage();
   const { user } = useAuth();
   const authSubject = user?.id ?? "anonymous";
-  const { available: newsAvailable } = useNews();
   const pathname = usePathname().replace(/^\/(product|transactions|blog)\/[^/]+$/, "/$1");
 
   const { data: widgetStatusRes, isLoading: widgetStatusLoading, isError: widgetStatusQueryError } = useGetIzmirAiWidgetStatus({
@@ -286,15 +284,12 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
           },
         }).catch(() => undefined);
         const parsedReply = parseActions(result.reply);
-        const visibleAction = (action: LoveIzmirAction) =>
-          newsAvailable || action.type !== "OPEN_PAGE" ||
-          !/^\/?(news|haberler|publisher)([/?#]|$)/i.test(action.target);
         const aiMsg: MasterMsg = {
           id: newId(),
           role: "assistant",
           content: parsedReply.clean || "Üzgünüm, bir cevap üretemedim.",
-          actions: [...result.actions, ...parsedReply.actions].filter(visibleAction).slice(0, 3),
-          cards: Array.isArray(result.cards) ? result.cards.filter((card) => visibleAction(card.action)).slice(0, 3) : [],
+          actions: [...result.actions, ...parsedReply.actions].slice(0, 3),
+          cards: Array.isArray(result.cards) ? result.cards.slice(0, 3) : [],
         };
         messagesRef.current = [...messagesRef.current, aiMsg];
         setMessages(messagesRef.current);
@@ -319,7 +314,7 @@ export function MasterAiProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [pathname, recordInteraction, canSend, aiSignal, language, t, newsAvailable],
+    [pathname, recordInteraction, canSend, aiSignal, language, t],
   );
 
   sendRef.current = send;

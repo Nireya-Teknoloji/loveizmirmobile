@@ -1,5 +1,4 @@
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useNews } from "@/contexts/NewsContext";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   FlatList,
@@ -13,7 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { Redirect, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 
 import { useColors } from "@/hooks/useColors";
@@ -24,11 +23,6 @@ import {
 import { HeartLogo } from "@/components/HeartLogo";
 
 export default function NewsScreen() {
-  const { available } = useNews();
-  return available ? <NewsFeed /> : <Redirect href="/" />;
-}
-
-function NewsFeed() {
   const { t, language } = useLanguage();
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -223,6 +217,8 @@ function NewsFeed() {
 
         <Pressable
           onPress={() => router.push("/publisher")}
+          accessibilityRole="button"
+          accessibilityLabel={t("news.publishers")}
           style={[
             styles.refreshBtn,
             {

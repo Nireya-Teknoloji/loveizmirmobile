@@ -38,6 +38,8 @@ function screen(
   file,
   {
     language = "tr",
+    component = "default",
+    modules = {},
     api = {},
     params = {},
     visible = [],
@@ -47,7 +49,6 @@ function screen(
     native = false,
     user = { id: "member" },
     login,
-    available = false,
   } = {},
 ) {
   const slots = [];
@@ -56,6 +57,8 @@ function screen(
   const router = { push: () => {} };
   const mocks = {
     react: {
+      createContext: () => ({ Provider: "Provider" }),
+      useLayoutEffect: () => {},
       useEffect: () => {},
       useCallback: (fn) => fn,
       useMemo: (fn) => fn(),
@@ -76,6 +79,7 @@ function screen(
       Text: "Text",
       Pressable: "Pressable",
       ScrollView: "ScrollView",
+      FlatList: "FlatList",
       ActivityIndicator: "Spinner",
       Platform: { OS: "ios" },
       Dimensions: { get: () => ({ width: 440 }) },
@@ -87,6 +91,7 @@ function screen(
     },
     "expo-router": {
       useRouter: () => router,
+      usePathname: () => "/",
       useLocalSearchParams: () => params,
       Redirect: "Redirect",
       Tabs: { Screen: "Screen" },
@@ -114,7 +119,7 @@ function screen(
       useAiSuggestions: () => ({ available: false }),
     },
     "@/contexts/ThemeContext": { useTheme: () => ({}) },
-    "@/contexts/NewsContext": { useNews: () => ({ available, items: [] }) },
+    "@/contexts/NewsContext": { useNews: () => ({ available: false, items: [] }) },
     "@/contexts/MasterAiContext": { useMasterAi: () => ({ canSend: false }) },
     "@/lib/i18n": i18n,
     "@/lib/serviceAvailability": services,
@@ -127,8 +132,9 @@ function screen(
       get: (o, k) => o[k] ?? (() => (String(k).endsWith("QueryKey") ? [] : {})),
     }),
     "expo-crypto": { randomUUID: () => "request-key" },
+    ...modules,
   };
-  const Component = load(file, mocks).default;
+  const Component = load(file, mocks)[component];
   function render() {
     index = 0;
     const nodes = [];
@@ -139,7 +145,7 @@ function screen(
       if (typeof n.type === "function") walk(n.type(n.props));
       else if (n.props) walk(n.props.children);
     }
-    walk(Component());
+    walk(Component({}));
     return {
       nodes,
       text: nodes.filter((n) => typeof n === "string").join(" "),
@@ -245,19 +251,18 @@ test("incomplete locales are hidden and both release dictionaries have the same 
 });
 
 for (const native of [true, false])
-  test("news is hidden in " + (native ? "native" : "classic") + " tabs", () => {
+  test("news stays accessible in " + (native ? "native" : "classic") + " tabs", () => {
     const { nodes } = screen("app/(tabs)/_layout.tsx", { native }).render();
     const news = nodes.find((n) => n.props?.name === "news").props;
-    if (native) assert.equal(news.hidden, true);
-    else assert.equal(news.options.href, null);
+    if (native) assert.ok(!news.hidden);
+    else assert.notEqual(news.options.href, null);
   });
-test("news deep links redirect while unavailable and English categories use names instead of slugs", () => {
-  const file = "app/(tabs)/news.tsx";
-  assert.equal(screen(file).render().nodes[0].type, "Redirect");
-  const { text } = screen(file, {
-    available: true,
+test("news deep links load API articles and English categories even without a Discover preview", () => {
+  const article = { id: "1", title: "Festival", sourceUrl: "https://example.org/news" };
+  const { text, nodes } = screen("app/(tabs)/news.tsx", {
     language: "en",
     api: {
+      useListNews: () => ({ data: envelope({ items: [article] }) }),
       useListNewsCategories: () => ({
         data: envelope({
           items: [{ slug: "internal", nameTr: "Kültür", nameEn: "Culture" }],
@@ -265,11 +270,26 @@ test("news deep links redirect while unavailable and English categories use name
       }),
     },
   }).render();
+  assert.deepEqual(nodes.find((n) => n.type === "FlatList")?.props.data, [article]);
   assert.match(text, /All Culture/);
   assert.doesNotMatch(text, /internal|Kültür|Tümü/);
 });
-test("discover wraps header controls, hides empty services and unconnected news", () => {
-  const { nodes, text } = screen("app/(tabs)/index.tsx").render();
+test("publisher applications remain reachable with empty or failed news", () => {
+  const routes = [];
+  for (const result of [{ data: empty }, { error: Error("offline") }]) {
+    const news = screen("app/(tabs)/news.tsx", { api: { useListNews: () => result } });
+    news.router.push = (route) => routes.push(route);
+    news.render().button("Yayıncı Dizini").onPress();
+  }
+  const directory = screen("app/publisher/index.tsx");
+  directory.router.push = (route) => routes.push(route);
+  directory.render().nodes.find((n) => n.type === "Pressable" &&
+    n.props.children?.props?.children === "Yayıncı Başvurusu").props.onPress();
+  assert.deepEqual(routes, ["/publisher", "/publisher", "/publisher/apply"]);
+});
+test("Discover wraps header controls and keeps the news shortcut without empty previews", () => {
+  const page = screen("app/(tabs)/index.tsx");
+  const { nodes, text, button } = page.render();
   assert.ok(
     nodes.some(
       (n) =>
@@ -279,6 +299,39 @@ test("discover wraps header controls, hides empty services and unconnected news"
   );
   assert.match(text, /Love İzmir/);
   assert.doesNotMatch(text, /Welcome|Highlights|Tekne|Haber|Book/);
+  let route;
+  page.router.push = (target) => { route = target; };
+  button("Haberler").onPress();
+  assert.equal(route, "/news");
+});
+
+test("chat keeps news and publisher actions and cards without a Discover preview", async () => {
+  const news = { type: "OPEN_PAGE", target: "/news", label: "Haberler" };
+  const card = { action: { type: "OPEN_PAGE", target: "/publisher/apply", label: "Başvur" } };
+  const page = screen("contexts/MasterAiContext.tsx", {
+    component: "MasterAiProvider",
+    api: {
+      useGetIzmirAiWidgetStatus: () => ({ data: {
+        available: true, providerStatus: 200, masterAiId: "cmpc4e2bs008do801m8ced3bd",
+        registryState: "CONNECTED", canonicalVerified: true, blockerCode: null,
+      } }),
+    },
+    modules: {
+      "@/contexts/AiBrainContext": {
+        useAiBrain: () => ({ aiSignal: new AbortController().signal, recordInteraction: async () => {} }),
+      },
+      "@/lib/loveizmirApi": {
+        askLoveizmir: async () => ({
+          reply: "İzmir [GO:/haberler|Gündem]", actions: [news], cards: [card], orchestration: {},
+        }),
+      },
+    },
+  });
+  const chat = () => page.render().nodes[0].props.value;
+  await chat().send("Gündem");
+  const reply = chat().messages.at(-1);
+  assert.deepEqual(reply.actions.map((a) => a.target), ["/news", "/haberler"]);
+  assert.deepEqual(reply.cards, [card]);
 });
 test("a failed first daily read can be retried from Discover", () => {
   let calls = 0;
@@ -654,6 +707,23 @@ test("visible and hidden listing failures have distinct retry actions", () => {
   assert.deepEqual(calls, ["boat"]);
   retry("Car, Stay");
   assert.deepEqual(calls, ["boat", "car", "stay"]);
+});
+
+test("rental prices and external links are independent in all three categories", () => {
+  for (const seg of services.rentalKeys) {
+    const listing = { id: "1", title: "Urla", provider: "Deniz", features: [], priceFrom: "950 TL" };
+    const useListings = (cat) => ({ items: cat === seg ? [listing] : [] });
+    const catalog = rentalCatalog(null, { useListings });
+    const page = screen("app/(tabs)/life.tsx", { params: { seg }, catalog, useListings, user: null });
+    const priced = page.render().text;
+    assert.match(priced, /Başlangıç.*950 TL/);
+    assert.doesNotMatch(priced, /Siteyi aç/);
+    listing.priceFrom = "  ";
+    listing.url = "https://example.org";
+    const linked = page.render().text;
+    assert.doesNotMatch(linked, /Başlangıç/);
+    assert.match(linked, /Siteyi aç/);
+  }
 });
 
 test("guests see rental listings without a moderation query and sign in to report or block", () => {

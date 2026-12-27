@@ -278,11 +278,19 @@ export default function DiscoverScreen() {
 
         <BlogTeaser />
 
+        <Pressable
+          style={[styles.sectionTitleRow, { alignItems: "center", minHeight: 44 }]}
+          onPress={() => router.push("/news")}
+          accessibilityRole="button"
+          accessibilityLabel={t("tab.news")}
+        >
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
+            {t("news.title")}
+          </Text>
+          <Feather name="arrow-right" size={20} color={colors.accent} />
+        </Pressable>
         {newsAvailable && topNews.length > 0 && (
           <View style={{ paddingHorizontal: 20, gap: 10 }}>
-            <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-              {t("news.title")}
-            </Text>
             {topNews.map((n) => (
               <Pressable
                 key={n.id}
