@@ -1,3 +1,5 @@
+import { useAiBrain } from "@/contexts/AiBrainContext";
+import { useLanguage } from "@/contexts/LanguageContext";
 /**
  * Master AI baloncuğu (NKOS-AI-016, kurallar/master-ai-arayuz.md §3).
  *
@@ -59,10 +61,12 @@ function useKlavyeAcik() {
 }
 
 export function MasterAiFab() {
+  const { aiSignal } = useAiBrain();
+  const { t } = useLanguage();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
-  const { open, openAndSend, isOpen } = useMasterAi();
+  const { open, openAndSend, isOpen, canSend } = useMasterAi();
   const klavyeAcik = useKlavyeAcik();
   const recorder = useAudioRecorder(KAYIT_AYARI);
   const [durum, setDurum] = useState<Durum>("bos");
@@ -71,8 +75,20 @@ export function MasterAiFab() {
   const basili = useRef(false);
 
   useEffect(() => {
-    void sesDurumuGetir().then((d) => setSesAcik(d.dokum));
-  }, []);
+    let active = true;
+    if (canSend && aiSignal) {
+      void sesDurumuGetir().then((d) => {
+        if (active) setSesAcik(d.dokum && d.seslendirme);
+      });
+    } else {
+      setSesAcik(false);
+      setDurum("bos");
+      basili.current = false;
+      kayitta.current = false;
+      if (recorder.isRecording) void recorder.stop().catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [canSend, aiSignal, recorder]);
 
   useEffect(() => {
     if (durum !== "hata") return;
@@ -81,6 +97,7 @@ export function MasterAiFab() {
   }, [durum]);
 
   const gizli =
+    !canSend ||
     !pathname ||
     isOpen ||
     klavyeAcik ||
@@ -94,6 +111,7 @@ export function MasterAiFab() {
 
   async function kayitBaslat() {
     if (!sesAcik || kayitta.current) return;
+    if (!aiSignal) { open(); return; }
     basili.current = true;
     try {
       if (!(await mikrofonIzni())) {
@@ -107,7 +125,7 @@ export function MasterAiFab() {
       return;
     }
     // İzin penceresi ya da hazırlık sırasında parmak kalktıysa kayıt hiç başlamaz.
-    if (!basili.current) return;
+    if (!basili.current || aiSignal.aborted) return;
     kayitta.current = true;
     recorder.record();
     setDurum("dinliyor");
@@ -118,11 +136,11 @@ export function MasterAiFab() {
 
   async function kayitBitir() {
     basili.current = false;
-    if (!kayitta.current) return;
+    if (!kayitta.current || !aiSignal) return;
     kayitta.current = false;
     setDurum("dokuyor");
     try {
-      const metin = await kaydiYaziyaDok(recorder);
+      const metin = await kaydiYaziyaDok(recorder, aiSignal);
       setDurum("bos");
       if (metin) openAndSend(metin, { sesli: true });
       else setDurum("hata");
@@ -133,11 +151,11 @@ export function MasterAiFab() {
 
   const durumMetni =
     durum === "dinliyor"
-      ? "Dinliyorum…"
+      ? t("voice.listen")
       : durum === "dokuyor"
-        ? "Anlıyorum…"
+        ? t("voice.processing")
         : durum === "hata"
-          ? "Sesi alamadım, yeniden dene."
+          ? t("voice.failure")
           : null;
 
   return (
@@ -163,7 +181,7 @@ export function MasterAiFab() {
         accessibilityRole="button"
         accessibilityLabel="Nireya AI"
         accessibilityHint={
-          sesAcik ? "Dokun: sohbet. Basılı tut: sesli istek." : "Sohbeti açar."
+          sesAcik ? t("voice.hold") : t("voice.open")
         }
         delayLongPress={450}
         onPress={() => {
@@ -173,7 +191,7 @@ export function MasterAiFab() {
           }
           open();
         }}
-        onLongPress={() => void kayitBaslat()}
+        onLongPress={sesAcik ? () => void kayitBaslat() : undefined}
         onPressOut={() => void kayitBitir()}
         style={({ pressed }) => [
           styles.fab,

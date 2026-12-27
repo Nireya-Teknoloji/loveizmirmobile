@@ -86,7 +86,7 @@ export default function InstagramScreen() {
         </Text>
 
         <View style={styles.channelRow}>
-          {OFFICIAL_SOCIAL_CHANNELS.map((channel) => (
+          {OFFICIAL_SOCIAL_CHANNELS.filter((channel) => channel.state === "official").map((channel) => (
             <View
               key={channel.id}
               style={[
@@ -94,11 +94,7 @@ export default function InstagramScreen() {
                 { backgroundColor: colors.card, borderColor: colors.border },
               ]}
               accessibilityRole="text"
-              accessibilityLabel={`${channel.label}: ${
-                channel.state === "official"
-                  ? `resmi hesap @${channel.handle}; canlı akış bağlı değil`
-                  : "yapılandırılmadı"
-              }`}
+              accessibilityLabel={channel.label}
             >
               <Text style={[styles.channelName, { color: colors.foreground }]}>
                 {channel.label}
@@ -114,9 +110,7 @@ export default function InstagramScreen() {
                   },
                 ]}
               >
-                {channel.state === "official"
-                  ? `Resmi · @${channel.handle}`
-                  : "Yapılandırılmadı"}
+                @{channel.handle}
               </Text>
             </View>
           ))}

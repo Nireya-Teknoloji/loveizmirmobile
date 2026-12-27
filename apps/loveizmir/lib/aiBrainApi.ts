@@ -37,8 +37,12 @@ export function getAiProfile(): Promise<AiProfile> {
   return apiFetch("/api/me/ai-profile").then(json<AiProfile>);
 }
 
-export function putAiProfile(profile: AiProfile): Promise<AiProfile> {
+export function putAiProfile(
+  profile: AiProfile,
+  signal: AbortSignal,
+): Promise<AiProfile> {
   return apiFetch("/api/me/ai-profile", {
+    signal,
     method: "PUT",
     body: JSON.stringify({
       memoryConsent: profile.memoryConsent,
@@ -54,24 +58,32 @@ export async function getAiMemories(): Promise<AiMemory[]> {
   return result.memories;
 }
 
-export function createAiMemory(input: {
-  category: string;
-  title: string;
-  content: string;
-}): Promise<AiMemory> {
+export function createAiMemory(
+  input: {
+    category: string;
+    title: string;
+    content: string;
+  },
+  signal: AbortSignal,
+): Promise<AiMemory> {
   return apiFetch("/api/me/ai-memories", {
+    signal,
     method: "POST",
     body: JSON.stringify(input),
   }).then(json<AiMemory>);
 }
 
-export async function recordAiInteraction(input: {
-  type: string;
-  entityType?: string;
-  entityId?: string;
-  metadata?: Record<string, string | number | boolean | null>;
-}): Promise<void> {
+export async function recordAiInteraction(
+  input: {
+    type: string;
+    entityType?: string;
+    entityId?: string;
+    metadata?: Record<string, string | number | boolean | null>;
+  },
+  signal: AbortSignal,
+): Promise<void> {
   const response = await apiFetch("/api/me/ai-interactions", {
+    signal,
     method: "POST",
     body: JSON.stringify(input),
   });

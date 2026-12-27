@@ -44,10 +44,13 @@ export type LoveIzmirChatResult = {
 };
 
 export async function askLoveizmir(
+  signal: AbortSignal,
+  locale: string,
   message: string,
   history: ChatMessage[] = [],
   currentScreen: string = "/",
 ): Promise<LoveIzmirChatResult> {
+  if (signal.aborted) throw new Error("AI permission revoked");
   const boundedMessage = message.trim().slice(0, 4000);
   const boundedHistory = history.slice(-10).map((item) => ({
     role: item.role,
@@ -56,11 +59,12 @@ export async function askLoveizmir(
   const boundedCurrentScreen = currentScreen.slice(0, 200) || "/";
 
   const response = await apiFetch("/api/izmir-ai/chat", {
+    signal,
     method: "POST",
     body: JSON.stringify({
       message: boundedMessage,
       history: boundedHistory,
-      locale: "tr",
+      locale,
       currentScreen: boundedCurrentScreen,
     }),
   });

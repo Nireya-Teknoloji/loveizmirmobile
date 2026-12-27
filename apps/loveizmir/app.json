@@ -14,9 +14,9 @@
       "bundleIdentifier": "com.nireya.loveizmir",
       "infoPlist": {
         "NSFaceIDUsageDescription": "Loveİzmir Face ID kullanmaz; oturumunu güvenle saklayan kitaplık bu açıklamayı ister.",
-        "NSMicrophoneUsageDescription": "Nireya AI'a sesli soru sorabilmen için mikrofon yalnız sen basılı tuttuğunda kullanılır."
+        "NSMicrophoneUsageDescription": "Nireya AI’a sesli soru sormak için kaydı başlattığında mikrofon kullanılır."
       },
-      "buildNumber": "2"
+      "buildNumber": "3"
     },
     "android": {
       "package": "com.nireya.loveizmir",
@@ -63,7 +63,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Nireya AI'a sesli soru sorabilmen için mikrofon yalnız sen basılı tuttuğunda kullanılır."
+          "microphonePermission": "Nireya AI’a sesli soru sormak için kaydı başlattığında mikrofon kullanılır."
         }
       ]
     ],

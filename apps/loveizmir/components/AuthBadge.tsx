@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import React from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -6,6 +7,7 @@ import { useColors } from "@/hooks/useColors";
 import { useAuth } from "@/lib/auth";
 
 export function AuthBadge() {
+  const { t } = useLanguage();
   const colors = useColors();
   const { user, isAuthenticated, isLoading, login, logout } = useAuth();
 
@@ -22,11 +24,11 @@ export function AuthBadge() {
       <Pressable
         onPress={() => void login()}
         accessibilityRole="button"
-        accessibilityLabel="Giriş yap"
+        accessibilityLabel={t("common.signIn")}
         style={[styles.btn, { backgroundColor: colors.aegeanDeep }]}
       >
         <Feather name="log-in" size={14} color="#fff" />
-        <Text style={styles.btnTextLight}>Giriş yap</Text>
+        <Text style={styles.btnTextLight}>{t("common.signIn")}</Text>
       </Pressable>
     );
   }
@@ -42,7 +44,7 @@ export function AuthBadge() {
     <Pressable
       onPress={() => void logout()}
       accessibilityRole="button"
-      accessibilityLabel="Çıkış yap"
+      accessibilityLabel={t("common.signOut")}
       style={[styles.btn, { backgroundColor: colors.card, borderColor: colors.border }]}
     >
       <View style={[styles.avatar, { backgroundColor: colors.accent }]}>

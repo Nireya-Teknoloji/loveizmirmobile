@@ -34,7 +34,7 @@ const C: Candidate[] = [
       id: "sunset-asansor",
       emoji: "🌅",
       district: "Konak",
-      title: "Asansör'de golden hour başladı",
+      title: "Asansör'de gün batımı yaklaşıyor",
       detail: "Karataş Asansör terasında deniz altın rengi · şu an",
       gradient: ["#f97316", "#ff6b6b"],
       aiPrompt:
@@ -199,7 +199,7 @@ const C: Candidate[] = [
       emoji: "🛍️",
       district: "Konak Pier",
       title: "Pier'de marina yürüyüşü hep güzel",
-      detail: "Lüks markalar, sunset masaları, Pasaport yakını",
+      detail: "Lüks markalar, gün batımı manzarası, Pasaport yakını",
       gradient: ["#0e7490", "#06b6d4"],
       aiPrompt:
         "Konak Pier'de yarım gün için alışveriş + sunset café + akşam yemeği önerisi.",

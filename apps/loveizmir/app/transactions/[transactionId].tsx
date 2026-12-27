@@ -54,9 +54,6 @@ export default function TransactionDetailScreen() {
           <Text style={[styles.title, { color: colors.foreground }]}>
             İşlem Detayı
           </Text>
-          <Text style={[styles.sub, { color: colors.mutedForeground }]}>
-            ID: {transactionId}
-          </Text>
         </View>
       </View>
 

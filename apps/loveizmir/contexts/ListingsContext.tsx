@@ -16,6 +16,7 @@ export type Listing = {
   id: string;
   title: string;
   provider?: string;
+  publisherId?: string;
   type?: string;
   location?: string;
   priceFrom?: string;
@@ -38,7 +39,7 @@ type ListingsValue = {
 };
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
-const STORAGE_PREFIX = "loveizmir.listings.v2.";
+const STORAGE_PREFIX = "loveizmir.listings.v3.";
 
 const ListingsContext = createContext<ListingsValue | null>(null);
 
@@ -47,6 +48,8 @@ type BackendListing = {
   category: string;
   title: string;
   provider: string | null;
+  userId?: string;
+  providerId?: string;
   priceFrom: string | null;
   location: string | null;
   contact: string | null;
@@ -61,6 +64,7 @@ function adaptListing(row: BackendListing): Listing {
     id: row.id,
     title: row.title,
     provider: row.provider ?? undefined,
+    publisherId: row.userId || row.providerId,
     type: row.listingType ?? undefined,
     location: row.location ?? undefined,
     priceFrom: row.priceFrom ?? undefined,

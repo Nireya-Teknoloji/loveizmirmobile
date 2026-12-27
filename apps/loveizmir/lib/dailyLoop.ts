@@ -43,7 +43,7 @@ export function getMoment(d: Date = new Date()): Moment {
 
 const MOMENT_META: Record<Moment, Omit<MomentMeta, "key">> = {
   morning: {
-    kicker: "SABAH · MORNING",
+    kicker: "SABAH",
     title: "Bugün İzmir'de",
     body: "Güne nereden başlamalı? Boyoz, gevrek ve körfez kokusu — birkaç adım ötede.",
     emoji: "☀️",
@@ -52,7 +52,7 @@ const MOMENT_META: Record<Moment, Omit<MomentMeta, "key">> = {
       "Bugün İzmir için sabahtan akşama uzanan, yürünebilir bir günlük plan öner. Kahvaltı (Boyoz/gevrek), bir kültür durağı, öğle yemeği ve akşamüstü için somut yerler ver.",
   },
   noon: {
-    kicker: "ÖĞLE · NOON",
+    kicker: "ÖĞLE",
     title: "Günün gastro keşfi",
     body: "Söğüş, kumru, deniz börülcesi, ege otu — bugün öğle paydosu için bir öneri.",
     emoji: "🍴",
@@ -61,7 +61,7 @@ const MOMENT_META: Record<Moment, Omit<MomentMeta, "key">> = {
       "İzmir'de öğle yemeği için fiyatı uygun, otantik bir yer öner. Konum, ne yemeli, ortalama fiyat ve nasıl gidilir bilgisini ver.",
   },
   afternoon: {
-    kicker: "AKŞAMÜSTÜ · GOLDEN HOUR",
+    kicker: "AKŞAMÜSTÜ",
     title: "Gün batımı önerisi",
     body: "Bugünün manzarası: Kordon mu, Kadifekale mi, Çeşme feneri mi?",
     emoji: "🌅",
@@ -70,7 +70,7 @@ const MOMENT_META: Record<Moment, Omit<MomentMeta, "key">> = {
       "Bugün İzmir'de gün batımı için en iyi 3 noktayı sırala. Her biri için neden, nasıl gidilir, yanında ne içilir/yenir ve fotoğraf ipucu ver.",
   },
   evening: {
-    kicker: "AKŞAM · TONIGHT",
+    kicker: "AKŞAM",
     title: "Bu akşam nereye gidilir?",
     body: "Alsancak meze rotası mı, Bornova sokak konseri mi, Şirince taverna gecesi mi?",
     emoji: "🌙",
@@ -79,7 +79,7 @@ const MOMENT_META: Record<Moment, Omit<MomentMeta, "key">> = {
       "Bu akşam İzmir'de yapılacak somut 3 alternatif öner: meyhane/meze rotası, canlı müzik mekanı, sahil yürüyüşü + bar. Her biri için konum ve ortalama bütçe.",
   },
   late: {
-    kicker: "GECE · LATE",
+    kicker: "GECE",
     title: "İzmir uyumaz",
     body: "Geç saatte açık simitçi, manzaralı seyir noktaları ve sabaha karşı kahveler.",
     emoji: "🌌",
@@ -211,7 +211,7 @@ const POOL: LoopCard[] = [
     emoji: "🏖️",
     category: "weekend",
     title: "Hafta sonu · Alaçatı",
-    body: "Beyaz taş sokakları, sörf rüzgârı, brunch ve gece.",
+    body: "Beyaz taş sokakları, sörf rüzgârı, geç kahvaltı ve gece hayatı.",
     aiPrompt:
       "Çeşme-Alaçatı 2 gün hafta sonu için saatlik plan. Konaklama + 2 plaj + 3 restoran.",
   },
@@ -239,7 +239,7 @@ const POOL: LoopCard[] = [
     emoji: "🏄",
     category: "cesme",
     title: "Çeşme · Alaçatı rüzgârı",
-    body: "Windsurf merkezleri, başlangıç dersi 1 saatten az.",
+    body: "Rüzgâr sörfü merkezleri, başlangıç dersi 1 saatten az.",
     aiPrompt:
       "Alaçatı'da windsurf nasıl öğrenilir? Okullar, fiyatlar, en iyi aylar.",
   },
@@ -247,7 +247,7 @@ const POOL: LoopCard[] = [
     id: "cesme-dj",
     emoji: "🎧",
     category: "cesme",
-    title: "Çeşme · Sunset DJ set",
+    title: "Çeşme · Gün batımında müzik",
     body: "Aya Yorgi & Alaçatı plajları. Yaz aylarında haftalık.",
     aiPrompt:
       "Çeşme'de yaz akşamı sunset müzik mekanları ve günleri?",

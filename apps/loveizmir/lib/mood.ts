@@ -101,7 +101,7 @@ export function deriveMood(opts: {
     return {
       vibe: "weekend-buildup",
       emoji: "🎉",
-      greeting: "Hafta sonu yaklaşıyor · Weekend Guide hazır",
+      greeting: "Hafta sonu yaklaşıyor",
       oneLiner: "Çeşme, Urla, Alaçatı, Sığacık — bu hafta sonu nereye?",
       energy: "hareketli",
       gradient: ["#ff6b6b", "#0e7490"],
@@ -115,9 +115,9 @@ export function deriveMood(opts: {
     return {
       vibe: "tonight",
       emoji: "🌙",
-      greeting: "Bu akşam İzmir'de · Tonight in İzmir",
+      greeting: "Bu akşam İzmir'de",
       oneLiner:
-        "Meze rotası mı, canlı müzik mi, sahil yürüyüşü mü — locals bu akşam nereye gidiyor?",
+        "Meze rotası mı, canlı müzik mi, sahil yürüyüşü mü — İzmirliler bu akşam nereye gidiyor?",
       energy: "hareketli",
       gradient: ["#0e7490", "#7c3aed"],
       categoryBias: ["evening", "gastro", "cesme", "urla", "ai"],

@@ -162,7 +162,7 @@ async function startMetro(expoPublicDomain) {
   }
 
   for (let i = 0; i < 60; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => { setTimeout(resolve, 1000); });
 
     const healthy = await checkMetroHealth();
     if (healthy) {

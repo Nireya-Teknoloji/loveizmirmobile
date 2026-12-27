@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Feather } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState, useMemo } from "react";
@@ -26,19 +27,17 @@ import { useAuth } from "@/lib/auth";
 
 export default function RequestTransactionScreen() {
   const colors = useColors();
+  const { t } = useLanguage();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { isAuthenticated, login, isLoading: isAuthLoading } = useAuth();
   const params = useLocalSearchParams<{
     placeId: string;
-    businessId: string;
+    title?: string;
   }>();
 
   const placeId = params.placeId as string;
-  // Note: businessId is fetched from route context per requirements.
-  const businessId = params.businessId as string;
-
   const [message, setMessage] = useState("");
   const [requestType, setRequestType] =
     useState<TransactionRequestType>("SERVICE_REQUEST");
@@ -59,12 +58,12 @@ export default function RequestTransactionScreen() {
 
   const handleSubmit = () => {
     if (!placeId) return;
-    if (!message.trim()) return;
     if (!isAuthenticated) {
       login();
       return;
     }
 
+    if (!message.trim() || createRequest.isPending) return;
     const payload = {
       placeId,
       requestType,
@@ -72,7 +71,7 @@ export default function RequestTransactionScreen() {
     };
 
     createRequest.mutate(
-      { data: payload, headers: { "Idempotency-Key": Date.now().toString() } },
+      { data: payload, headers: { "Idempotency-Key": idempotencyKey } },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({
@@ -87,7 +86,7 @@ export default function RequestTransactionScreen() {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         <Text style={{ color: colors.foreground }}>
-          Bilinmeyen yer (placeId eksik).
+          {t("request.missing")}
         </Text>
         <Pressable onPress={() => router.back()} style={{ marginTop: 20 }}>
           <Text style={{ color: colors.coral }}>Geri Dön</Text>
@@ -113,8 +112,7 @@ export default function RequestTransactionScreen() {
           Talebiniz Alındı
         </Text>
         <Text style={[styles.successText, { color: colors.mutedForeground }]}>
-          Talebiniz başarıyla iletildi. Durumunu "İşlemlerim" sekmesinden takip
-          edebilirsiniz.
+          {t("request.success")}
         </Text>
         <Pressable
           onPress={() => router.replace("/transactions")}
@@ -144,7 +142,7 @@ export default function RequestTransactionScreen() {
             Talep Oluştur
           </Text>
           <Text style={[styles.sub, { color: colors.mutedForeground }]}>
-            Yer: {placeId.slice(0, 8)}...
+            {params.title}
           </Text>
         </View>
       </View>
@@ -240,7 +238,7 @@ export default function RequestTransactionScreen() {
           </View>
         )}
 
-        <Pressable
+        {!isAuthLoading && (!isAuthenticated || !!message.trim()) && <Pressable
           onPress={handleSubmit}
           disabled={
             createRequest.isPending ||
@@ -266,7 +264,7 @@ export default function RequestTransactionScreen() {
           ) : (
             <Text style={styles.primaryBtnText}>Talebi Gönder</Text>
           )}
-        </Pressable>
+        </Pressable>}
       </ScrollView>
     </KeyboardAvoidingView>
   );

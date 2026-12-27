@@ -1,13 +1,8 @@
-import { Feather } from "@expo/vector-icons";
-import * as Haptics from "expo-haptics";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
 import React, { useMemo } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
-import { HeartLogo } from "@/components/HeartLogo";
-import { useLoveScore } from "@/contexts/LoveScoreContext";
-import { useMasterAi } from "@/contexts/MasterAiContext";
 import { useIzmirPulse } from "@/hooks/useIzmirPulse";
 import { useColors } from "@/hooks/useColors";
 import {
@@ -17,11 +12,10 @@ import {
 } from "@/lib/dailyLoop";
 
 export function DailyLoop() {
-  const { openAndSend } = useMasterAi();
+  const { t } = useLanguage();
+
   const colors = useColors();
-  const router = useRouter();
   const { now, mood } = useIzmirPulse();
-  const { award } = useLoveScore();
 
   const moment = useMemo(() => getMomentMeta(), [now]);
   const cards = useMemo(
@@ -29,13 +23,11 @@ export function DailyLoop() {
     [now, mood.categoryBias],
   );
 
-  // legacy askAi removed
 
   return (
     <View style={styles.wrap}>
       <View
         style={[styles.hero, { backgroundColor: colors.aegeanDeep }]}
-        accessibilityRole="button"
         accessibilityLabel={moment.title}
       >
         <LinearGradient
@@ -48,11 +40,11 @@ export function DailyLoop() {
           <View style={styles.heroTopRow}>
             <View style={styles.livePill}>
               <View style={styles.liveDot} />
-              <Text style={styles.livePillText}>CANLI · ŞU AN İZMİR'DE</Text>
+              <Text style={styles.livePillText}>{t("home.now")}</Text>
             </View>
             <Text style={styles.heroEmoji}>{moment.emoji}</Text>
           </View>
-          <Text style={styles.heroKicker}>{moment.kicker}</Text>
+          <Text style={styles.heroKicker}>{t(`moment.${moment.key}`)}</Text>
           <Text style={styles.heroTitle}>{moment.title}</Text>
           <Text style={styles.heroSub}>{moment.body}</Text>
         </View>
@@ -60,7 +52,7 @@ export function DailyLoop() {
 
       <View style={styles.gridRow}>
         {cards.map((c) => (
-          <DailyCard key={c.id} card={c} onPress={() => openAndSend(c.aiPrompt)} />
+          <DailyCard key={c.id} card={c} />
         ))}
       </View>
     </View>
@@ -69,10 +61,8 @@ export function DailyLoop() {
 
 function DailyCard({
   card,
-  onPress,
 }: {
   card: LoopCard;
-  onPress: () => void;
 }) {
   const colors = useColors();
   return (
@@ -81,7 +71,6 @@ function DailyCard({
         styles.card,
         { backgroundColor: colors.card, borderColor: colors.border },
       ]}
-      accessibilityRole="button"
       accessibilityLabel={card.title}
     >
       <View style={styles.cardHead}>

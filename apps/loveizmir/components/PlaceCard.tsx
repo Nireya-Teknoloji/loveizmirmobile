@@ -105,9 +105,6 @@ export function PlaceCard({ place }: { place: Place }) {
           )}
         </View>
 
-        {place.type && (
-          <Text style={[styles.type, { color: colors.aegean }]}>{place.type}</Text>
-        )}
         {place.address && (
           <View style={styles.metaRow}>
             <Feather name="map-pin" size={12} color={colors.mutedForeground} />
@@ -163,7 +160,7 @@ export function PlaceCard({ place }: { place: Place }) {
               onPress={() =>
                 router.push({
                   pathname: "/transactions/request",
-                  params: { placeId: place.id, businessId: place.businessId },
+                  params: { placeId: place.id, title: place.title },
                 })
               }
               accessibilityRole="button"

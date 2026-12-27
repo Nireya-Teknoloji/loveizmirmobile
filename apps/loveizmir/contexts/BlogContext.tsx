@@ -1,3 +1,4 @@
+import { useAiBrain } from "@/contexts/AiBrainContext";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, {
   createContext,
@@ -137,7 +138,7 @@ export function BlogProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef<boolean>(false);
-  const initDone = useRef<boolean>(false);
+  const { aiSignal, requestAi } = useAiBrain();
 
   const persist = useCallback(async (next: BlogPost[]) => {
     try {
@@ -149,7 +150,7 @@ export function BlogProvider({ children }: { children: React.ReactNode }) {
 
   const generate = useCallback(
     async (date: string, existing: BlogPost[], force = false) => {
-      if (inFlight.current) return;
+      if (inFlight.current || !aiSignal || aiSignal.aborted) return;
       if (!force && existing.some((p) => p.date === date)) return;
       inFlight.current = true;
       setLoading(true);
@@ -170,7 +171,7 @@ export function BlogProvider({ children }: { children: React.ReactNode }) {
           'Format: {"title":"Çekici başlık","subtitle":"1 cümle alt başlık","excerpt":"2-3 cümle özet","content":"Tam yazı, paragraflar \\n\\n ile ayrılmış","sources":[{"name":"Referans adı","url":"https://..."}]}. ' +
           "sources alanı opsiyonel — emin olduğun gerçek URL'ler varsa ekle, " +
           "yoksa boş dizi [] bırak.";
-        const response = await askLoveizmir(prompt);
+        const response = await askLoveizmir(aiSignal, "tr", prompt, [], "/blog");
         const parsed = safeParse(response.reply);
         if (!parsed) throw kullaniciHatasi("Yazı hazırlanamadı, yeniden dene");
         if (parsed.content.length < 500) {
@@ -213,18 +214,18 @@ export function BlogProvider({ children }: { children: React.ReactNode }) {
         inFlight.current = false;
       }
     },
-    [persist],
+    [persist, aiSignal],
   );
 
   const refresh = useCallback(async () => {
+    if (!aiSignal) { await requestAi(); return; }
     const today = todayKey();
     const without = posts.filter((p) => p.date !== today);
     await generate(today, without, true);
-  }, [generate, posts]);
+  }, [generate, posts, aiSignal, requestAi]);
 
   useEffect(() => {
-    if (initDone.current) return;
-    initDone.current = true;
+    let active = true;
     (async () => {
       let cached: BlogPost[] = [];
       try {
@@ -253,12 +254,14 @@ export function BlogProvider({ children }: { children: React.ReactNode }) {
         ];
         return !badTerms.some((t) => blob.includes(t));
       });
+      if (!active) return;
       setPosts(cached);
       const today = todayKey();
       if (!cached.some((p) => p.date === today)) {
         void generate(today, cached);
       }
     })();
+    return () => { active = false; };
   }, [generate]);
 
   useEffect(() => {
