@@ -21,24 +21,23 @@ export async function submitAccountRequest(
     const data = response.data;
     const nestedRequest = isRecord(data.request) ? data.request : undefined;
     const request = nestedRequest ?? data;
-    const flags = [
-      data.success,
-      data.queued,
-      data.accepted,
-      data.ok,
-      request.queued,
-    ];
+    const flags = [data.success, data.accepted, data.ok];
+    const queueFlags = [data.queued, request.queued];
     const status = String(request.status ?? data.status ?? "").toUpperCase();
-    if (
-      flags.includes(false) ||
-      data.error ||
-      request.error ||
-      ["FAILED", "REJECTED", "ERROR", "CANCELLED"].includes(status)
-    ) {
-      return "failed";
+    const failed = [data.status, data.state, request.status, request.state].some(
+      value => typeof value === "string" &&
+        ["FAILED", "REJECTED", "ERROR", "CANCELLED"].includes(value.toUpperCase()),
+    );
+    if (flags.includes(false) || data.error || request.error || failed) return "failed";
+    // An immediate deletion may explicitly say it wasn't queued.
+    if (data.deleted === true) {
+      const pending = [data.state, request.state, status].some(
+        value => typeof value === "string" &&
+          ["QUEUED", "PENDING", "PROCESSING"].includes(value.toUpperCase()),
+      );
+      return queueFlags.includes(true) || pending ? "failed" : "deleted";
     }
-    // Sunucu hesabı beklemeden sildi (POST /me/delete-account, onay metniyle).
-    if (data.deleted === true) return "deleted";
+    if (queueFlags.includes(false)) return "failed";
     if (nestedRequest && "state" in nestedRequest) {
       const { state } = nestedRequest;
       return typeof state === "string" &&
@@ -46,7 +45,7 @@ export async function submitAccountRequest(
         ? "accepted"
         : "failed";
     }
-    return flags.includes(true) ||
+    return flags.includes(true) || queueFlags.includes(true) ||
       ["ACCEPTED", "PENDING", "QUEUED", "REQUESTED"].includes(status)
       ? "accepted"
       : "failed";

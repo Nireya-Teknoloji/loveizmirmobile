@@ -12,7 +12,7 @@ import {
 
 const endpoint = "/api/listings/moderation";
 
-function useCatalog() {
+export function useModeration() {
   const { user, isLoading } = useAuth();
   const client = useQueryClient();
   const queryKey = [endpoint, user?.id];
@@ -32,6 +32,36 @@ function useCatalog() {
       return blocked;
     },
   });
+  // Only a confirmed guest can browse without a member's block list.
+  const blocked = !user && !isLoading ? [] : moderation.data;
+  const retryModeration = user && moderation.isError && !moderation.isFetching
+    ? () => void moderation.refetch()
+    : undefined;
+
+  async function record(listingId: string, publisher: string, action: "report" | "block") {
+    if (!user || !publisher || !listingId) throw new Error();
+    const response = await apiFetch(endpoint, {
+      method: "POST",
+      body: JSON.stringify({ action, publisher, listingId }),
+    });
+    if (!response.ok || (await response.json()).accepted !== true)
+      throw new Error();
+    if (action === "block") {
+      await client.cancelQueries({ queryKey });
+      client.setQueryData<string[]>(queryKey, (old = []) => [
+        ...old,
+        publisher,
+      ]);
+    }
+  }
+
+  return { blocked, retryModeration, record };
+}
+
+function useCatalog() {
+  const { blocked, retryModeration, record } = useModeration();
+  const moderate = (listing: Listing, action: "report" | "block") =>
+    record(listing.id, publisherKey(listing), action);
   const places = {
     boat: usePlaces("boat"),
     car: usePlaces("car"),
@@ -42,11 +72,6 @@ function useCatalog() {
     car: useListings("car"),
     stay: useListings("stay"),
   };
-  // Only a confirmed guest can browse without a member's block list.
-  const blocked = !user && !isLoading ? [] : moderation.data;
-  const retryModeration = user && moderation.isError && !moderation.isFetching
-    ? () => void moderation.refetch()
-    : undefined;
   const items = (key: keyof typeof listings) =>
     visibleListings(listings[key].items, blocked);
   const visible = rentalKeys.filter(
@@ -59,23 +84,6 @@ function useCatalog() {
   const placeFailures = rentalKeys
     .filter((key) => !places[key].items.length && places[key].error)
     .map((key) => ({ key, refresh: places[key].refresh }));
-
-  async function moderate(listing: Listing, action: "report" | "block") {
-    const publisher = publisherKey(listing);
-    const response = await apiFetch(endpoint, {
-      method: "POST",
-      body: JSON.stringify({ action, publisher, listingId: listing.id }),
-    });
-    if (!response.ok || (await response.json()).accepted !== true)
-      throw new Error();
-    if (action === "block") {
-      await client.cancelQueries({ queryKey });
-      client.setQueryData<string[]>(queryKey, (old = []) => [
-        ...old,
-        publisher,
-      ]);
-    }
-  }
 
   return { places, visible, items, moderate, hiddenListingFailures, placeFailures, retryModeration };
 }

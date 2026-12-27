@@ -9,11 +9,12 @@ import {
   Poppins_700Bold,
   useFonts,
 } from "@expo-google-fonts/poppins";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
+import { Text, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -24,7 +25,7 @@ import { MasterAiSheet } from "@/components/MasterAiSheet";
 import { PushNotificationGate } from "@/components/PushNotificationGate";
 import { BlogProvider } from "@/contexts/BlogContext";
 import { AiBrainProvider } from "@/contexts/AiBrainContext";
-import { LanguageProvider } from "@/contexts/LanguageContext";
+import { LanguageProvider, useLanguage } from "@/contexts/LanguageContext";
 import { ListingsProvider } from "@/contexts/ListingsContext";
 import { LoveScoreProvider } from "@/contexts/LoveScoreContext";
 import { MasterAiProvider } from "@/contexts/MasterAiContext";
@@ -33,7 +34,8 @@ import { PreferencesProvider } from "@/contexts/PreferencesContext";
 import { ProfileProvider } from "@/contexts/ProfileContext";
 import { ThemeProvider, useTheme } from "@/contexts/ThemeContext";
 import { PulseProvider } from "@/hooks/useIzmirPulse";
-import "@/lib/apiClient";
+import { apiConfigured } from "@/lib/apiClient";
+import { useColors } from "@/hooks/useColors";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { pushSupported } from "@/lib/pushNotifications";
 
@@ -41,7 +43,17 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
-import { useQueryClient } from "@tanstack/react-query";
+function ConfigurationError() {
+  const { t } = useLanguage();
+  const colors = useColors();
+  return (
+    <View style={{ flex: 1, justifyContent: "center", padding: 32, backgroundColor: colors.background }}>
+      <Text accessibilityRole="alert" style={{ color: colors.foreground }}>
+        {t("api.configurationError")}
+      </Text>
+    </View>
+  );
+}
 
 function RootLayoutNav() {
   const { isDark } = useTheme();
@@ -102,33 +114,35 @@ export default function RootLayout() {
         <ErrorBoundary>
           <QueryClientProvider client={queryClient}>
             <LanguageProvider>
-              <AuthProvider>
-                <ProfileProvider>
-                  <LoveScoreProvider>
-                    <PulseProvider>
-                      <AiBrainProvider>
-                        <NewsProvider>
-                          <ListingsProvider>
-                            <BlogProvider>
-                              <PreferencesProvider>
-                                <MasterAiProvider>
-                                  <GestureHandlerRootView style={{ flex: 1 }}>
-                                    <KeyboardProvider>
-                                      <RootLayoutNav />
-                                      <MasterAiFab />
-                                      <MasterAiSheet />
-                                    </KeyboardProvider>
-                                  </GestureHandlerRootView>
-                                </MasterAiProvider>
-                              </PreferencesProvider>
-                            </BlogProvider>
-                          </ListingsProvider>
-                        </NewsProvider>
-                      </AiBrainProvider>
-                    </PulseProvider>
-                  </LoveScoreProvider>
-                </ProfileProvider>
-              </AuthProvider>
+              {apiConfigured ? (
+                <AuthProvider>
+                  <ProfileProvider>
+                    <LoveScoreProvider>
+                      <PulseProvider>
+                        <AiBrainProvider>
+                          <NewsProvider>
+                            <ListingsProvider>
+                              <BlogProvider>
+                                <PreferencesProvider>
+                                  <MasterAiProvider>
+                                    <GestureHandlerRootView style={{ flex: 1 }}>
+                                      <KeyboardProvider>
+                                        <RootLayoutNav />
+                                        <MasterAiFab />
+                                        <MasterAiSheet />
+                                      </KeyboardProvider>
+                                    </GestureHandlerRootView>
+                                  </MasterAiProvider>
+                                </PreferencesProvider>
+                              </BlogProvider>
+                            </ListingsProvider>
+                          </NewsProvider>
+                        </AiBrainProvider>
+                      </PulseProvider>
+                    </LoveScoreProvider>
+                  </ProfileProvider>
+                </AuthProvider>
+              ) : <ConfigurationError />}
             </LanguageProvider>
           </QueryClientProvider>
         </ErrorBoundary>

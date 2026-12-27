@@ -4,9 +4,14 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { AccountLink } from "@/components/AccountLink";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { useAuth } from "@/lib/auth";
 import { useColors } from "@/hooks/useColors";
-import { useCreateNewsPublisherApplication } from "@workspace/api-client-react";
+import { getGetNewsPublisherPanelQueryKey, useCreateNewsPublisherApplication, type NewsPublisherApplicationInput } from "@workspace/api-client-react";
+
+const TERMS_VERSION = "1.0";
 
 export default function PublisherApplyScreen() {
   const { isAuthenticated, isLoading: authLoading, login } = useAuth();
@@ -14,6 +19,9 @@ export default function PublisherApplyScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
+  const { t } = useLanguage();
+  const client = useQueryClient();
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const createMutation = useCreateNewsPublisherApplication();
 
   const [form, setForm] = useState({
@@ -51,6 +59,7 @@ export default function PublisherApplyScreen() {
   }
 
   const handleApply = () => {
+    if (!termsAccepted || createMutation.isPending) return;
     setError(null);
     if (!form.legalName || !form.publicationName || !form.representativeName || !form.officialEmail) {
       setError("Lütfen tüm zorunlu alanları doldurun.");
@@ -62,15 +71,16 @@ export default function PublisherApplyScreen() {
       return;
     }
 
-    const payload = {
+    const payload: NewsPublisherApplicationInput = {
       ...form,
-      termsVersion: "1.0",
-      termsAccepted: true as const,
+      termsVersion: TERMS_VERSION,
+      termsAccepted,
       submit: true,
     };
 
     createMutation.mutate({ data: payload }, {
       onSuccess: () => {
+        void client.invalidateQueries({ queryKey: getGetNewsPublisherPanelQueryKey() });
         if (Platform.OS !== "web") {
           Alert.alert("Başarılı", "Başvurunuz alınmıştır. Yayıncı panelinden durumunu takip edebilirsiniz.");
         }
@@ -84,6 +94,7 @@ export default function PublisherApplyScreen() {
   };
 
   const isSubmitting = createMutation.isPending;
+  const disabled = !termsAccepted || isSubmitting;
 
   return (
     <ScrollView
@@ -178,18 +189,40 @@ export default function PublisherApplyScreen() {
         />
       </View>
 
+      <View style={{ gap: 8 }}>
+        <Text style={[styles.label, { color: colors.foreground }]}>
+          {t("publisher.terms")} ({TERMS_VERSION})
+        </Text>
+        <Text style={[styles.desc, { color: colors.foreground }]}>{t("publisher.declaration")}</Text>
+        <Text style={[styles.desc, { color: colors.mutedForeground }]}>{t("publisher.dataUse")}</Text>
+        <AccountLink to="privacy" />
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityLabel={t("publisher.accept")}
+          accessibilityState={{ checked: termsAccepted, disabled: isSubmitting }}
+          disabled={isSubmitting}
+          onPress={() => setTermsAccepted(!termsAccepted)}
+          style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}
+        >
+          <Feather name={termsAccepted ? "check-square" : "square"} size={22} color={colors.accent} />
+          <Text style={[styles.desc, { flex: 1, color: colors.foreground }]}>{t("publisher.accept")}</Text>
+        </Pressable>
+      </View>
+
       <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("publisher.submit")}
         onPress={handleApply}
-        disabled={isSubmitting}
+        disabled={disabled}
         style={[
           styles.submitBtn,
-          { backgroundColor: isSubmitting ? colors.muted : colors.accent, marginTop: 24 }
+          { backgroundColor: disabled ? colors.muted : colors.accent, marginTop: 24 }
         ]}
       >
         {isSubmitting ? (
           <ActivityIndicator color="#fff" />
         ) : (
-          <Text style={styles.btnText}>Başvuruyu Gönder</Text>
+          <Text style={styles.btnText}>{t("publisher.submit")}</Text>
         )}
       </Pressable>
     </ScrollView>

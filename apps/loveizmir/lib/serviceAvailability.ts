@@ -49,3 +49,22 @@ export function canRequest(cta?: {
   }
   return true;
 }
+
+// NewsCard guarantees a publisher name, but not an ID. Use the same name
+// in the directory and on sponsored cards, separate from rental providers.
+export function newsPublisherKey(item: {
+  publisherName?: string;
+  publicationName?: string;
+  sourceName?: string;
+  sourceUrl?: string;
+  publisherId?: string;
+}) {
+  const provider = item.publisherName || item.publicationName || item.sourceName;
+  const key = publisherKey({ provider }) || publisherKey({ publisherId: item.publisherId });
+  if (key) return "news:" + key;
+  try {
+    return item.sourceUrl ? "news:host:" + new URL(item.sourceUrl).hostname : "";
+  } catch {
+    return "";
+  }
+}

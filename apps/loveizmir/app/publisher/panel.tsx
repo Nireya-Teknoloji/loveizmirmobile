@@ -4,25 +4,51 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 
+import { useLanguage } from "@/contexts/LanguageContext";
 import { useAuth } from "@/lib/auth";
 import { useColors } from "@/hooks/useColors";
-import { useGetNewsPublisherPanel } from "@workspace/api-client-react";
+import { getGetNewsPublisherPanelQueryKey, useGetNewsPublisherPanel } from "@workspace/api-client-react";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+// NewsObjectEnvelope has an open schema. Only explicit nulls mean no application.
+function readPanel(response: unknown) {
+  if (!isRecord(response) || response.error) return null;
+  const body = "data" in response ? response.data : response;
+  if (!isRecord(body) || body.error) return null;
+  const { application, publisher, feed } = body;
+  if (
+    (application === undefined && publisher === undefined) ||
+    (application != null && !isRecord(application)) ||
+    (publisher != null && !isRecord(publisher))
+  ) return null;
+
+  const status = application?.status;
+  const syncEnabled = isRecord(feed) ? feed.syncEnabled : undefined;
+  return {
+    applied: !!(application || publisher),
+    status: publisher?.status === "SUSPENDED" ? "SUSPENDED" : status,
+    publisher: !!publisher,
+    syncEnabled,
+  };
+}
 
 export default function PublisherPanelScreen() {
   const { isAuthenticated, isLoading: authLoading, login } = useAuth();
   const colors = useColors();
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const { data, isLoading, error } = useGetNewsPublisherPanel({
+  const { data, isLoading, error, isError, isFetching, refetch } = useGetNewsPublisherPanel({
     query: {
       enabled: isAuthenticated,
-      queryKey: ["/api/v1/news/publisher-panel"],
+      queryKey: getGetNewsPublisherPanelQueryKey(),
       retry: false,
     },
   });
-
-  const panelData = data as any; // Cast from Envelope
 
   if (authLoading || (isAuthenticated && isLoading)) {
     return (
@@ -50,7 +76,27 @@ export default function PublisherPanelScreen() {
     );
   }
 
-  const isApplied = panelData?.application || panelData?.publisher;
+  const panel = error || isError ? null : readPanel(data);
+  const statusLabel = () => {
+    switch (panel?.status) {
+      case "REJECTED": return t("publisher.rejected");
+      case "SUSPENDED": return t("publisher.suspended");
+      case "DRAFT": return t("publisher.draft");
+      case "APPROVED": return t("publisher.approved");
+      default: return t(panel?.publisher ? "publisher.approved" : "publisher.pending");
+    }
+  };
+  const refresh = (label: string) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={isFetching}
+      onPress={() => void refetch()}
+      style={[styles.primaryBtn, { backgroundColor: colors.accent, marginTop: 16 }]}
+    >
+      {isFetching ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>{label}</Text>}
+    </Pressable>
+  );
 
   return (
     <ScrollView
@@ -63,7 +109,14 @@ export default function PublisherPanelScreen() {
 
       <Text style={[styles.header, { color: colors.foreground }]}>Yayıncı Paneli</Text>
 
-      {!isApplied ? (
+      {!panel ? (
+        <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text accessibilityRole="alert" style={[styles.cardDesc, { color: colors.destructive }]}>
+            {t("publisher.error")}
+          </Text>
+          {refresh(t("common.tryAgain"))}
+        </View>
+      ) : !panel.applied ? (
         <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Feather name="file-text" size={32} color={colors.accent} style={{ marginBottom: 12 }} />
           <Text style={[styles.cardTitle, { color: colors.foreground }]}>Başvurunuz Bulunmuyor</Text>
@@ -82,34 +135,33 @@ export default function PublisherPanelScreen() {
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <Text style={[styles.cardTitle, { color: colors.foreground }]}>Başvuru Durumu</Text>
             <Text style={[styles.cardDesc, { color: colors.mutedForeground, marginTop: 8 }]}>
-              {panelData?.application?.status === "APPROVED" || panelData?.publisher
-                ? "Başvurunuz onaylandı ve yayıncılığınız aktif."
-                : "Başvurunuz inceleme aşamasında."}
+              {statusLabel()}
             </Text>
           </View>
 
           <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 16 }]}>
-            <Text style={[styles.cardTitle, { color: colors.foreground }]}>Feed & İçerik Entegrasyonu</Text>
+            <Text style={[styles.cardTitle, { color: colors.foreground }]}>{t("publisher.integration")}</Text>
             <Text style={[styles.cardDesc, { color: colors.mutedForeground, marginTop: 8 }]}>
-              RSS veya JSON feed adresiniz sistemlerimize kaydedilmiştir. Ancak otomatik senkronizasyon şu anda askıya alınmıştır, lütfen temsilcinizle görüşün.
+              {t(panel.syncEnabled === true ? "publisher.feedActive"
+                : panel.syncEnabled === false ? "publisher.feedInactive" : "publisher.feedUnknown")}
             </Text>
-            <View style={[styles.badge, { backgroundColor: colors.destructive + "20", alignSelf: "flex-start", marginTop: 12 }]}>
-              <Text style={[styles.badgeText, { color: colors.destructive }]}>Harici Çalıştırma Devre Dışı</Text>
+            {refresh(t("publisher.check"))}
+          </View>
+
+          {Platform.OS !== "ios" && (
+            <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 16 }]}>
+              <Text style={[styles.cardTitle, { color: colors.foreground }]}>Teklif Al & Paketler</Text>
+              <Text style={[styles.cardDesc, { color: colors.mutedForeground, marginTop: 8 }]}>
+                Görünürlüğünüzü artırmak için premium paket tekliflerimiz mevcuttur. Paket ve ödeme işlemleri loveizmir.com yayıncı panelinden yapılır.
+              </Text>
+              <Pressable
+                style={[styles.secondaryBtn, { backgroundColor: colors.muted, marginTop: 16 }]}
+                onPress={() => void Linking.openURL("https://loveizmir.com/yayinci-paneli")}
+              >
+                <Text style={[styles.btnText, { color: colors.foreground }]}>Web'den Teklif Alın</Text>
+              </Pressable>
             </View>
-          </View>
-
-          <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 16 }]}>
-            <Text style={[styles.cardTitle, { color: colors.foreground }]}>Teklif Al & Paketler</Text>
-            <Text style={[styles.cardDesc, { color: colors.mutedForeground, marginTop: 8 }]}>
-              Görünürlüğünüzü artırmak için premium paket tekliflerimiz mevcuttur. Paket ve ödeme işlemleri loveizmir.com yayıncı panelinden yapılır.
-            </Text>
-            <Pressable
-              style={[styles.secondaryBtn, { backgroundColor: colors.muted, marginTop: 16 }]}
-              onPress={() => void Linking.openURL("https://loveizmir.com/yayinci-paneli")}
-            >
-              <Text style={[styles.btnText, { color: colors.foreground }]}>Web'den Teklif Alın</Text>
-            </Pressable>
-          </View>
+          )}
         </>
       )}
     </ScrollView>
@@ -130,6 +182,4 @@ const styles = StyleSheet.create({
   cardDesc: { fontFamily: "Inter_400Regular", fontSize: 14, lineHeight: 22 },
   primaryBtn: { paddingVertical: 12, borderRadius: 8, alignItems: "center" },
   secondaryBtn: { paddingVertical: 12, borderRadius: 8, alignItems: "center" },
-  badge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
-  badgeText: { fontFamily: "Inter_600SemiBold", fontSize: 11, textTransform: "uppercase" },
 });
