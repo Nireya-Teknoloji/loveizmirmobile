@@ -25,8 +25,13 @@ pnpm --filter @workspace/loveizmir exec expo run:ios --device "iPhone 17 Pro"
 
 ```bash
 pnpm typecheck
-pnpm build
+EXPO_PUBLIC_API_BASE_URL=https://loveizmir.com pnpm build
 ```
+
+Set the same HTTPS base URL in the native release build environment before
+bundling. Metro rejects missing or invalid values for iOS and Android releases.
+Verify startup on a clean install of the iOS Release build before submission
+with `maestro test apps/loveizmir/.maestro/acilis-ana-ekran.yaml`.
 
 The backend, authentication provider, and AI provider remain explicit runtime
 configuration. Missing providers are reported as `NOT_CONFIGURED`; no fake

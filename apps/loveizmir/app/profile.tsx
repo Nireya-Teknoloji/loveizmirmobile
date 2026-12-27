@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AccountLink } from "@/components/AccountLink";
 import { HeartLogo } from "@/components/HeartLogo";
 import {
   AiBrainControls,
@@ -266,6 +267,7 @@ export default function ProfileScreen() {
             <Text style={styles.loginBtnText}>{t("common.signIn")}</Text>
           </Pressable>
           <LanguagePicker colors={colors} />
+          <AccountLink to="privacy" />
           <AiSharingControl />
         </ScrollView>
       ) : (
@@ -1104,7 +1106,6 @@ function AccountAction({
 
 function SettingsSection({ colors }: { colors: ReturnType<typeof useColors> }) {
   const exportData = useQueueMeDataExport();
-  // Onay metni gidince sunucu hesabı hemen ve kalıcı siler; gitmezse talep ekibin sırasına düşer.
   const deleteAcc = useQueueMeAccountDeletion({
     request: { body: JSON.stringify({ onay: "HESABIMI SIL" }) },
   });
@@ -1113,6 +1114,7 @@ function SettingsSection({ colors }: { colors: ReturnType<typeof useColors> }) {
   return (
     <View style={[styles.sectionContainer, { gap: 24 }]}>
       <LanguagePicker colors={colors} />
+      <AccountLink to="privacy" />
       <AiSharingControl />
       <View style={{ gap: 12 }}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
@@ -1124,6 +1126,7 @@ function SettingsSection({ colors }: { colors: ReturnType<typeof useColors> }) {
           submit={() => deleteAcc.mutateAsync()}
           onDeleted={logout}
         />
+        <AccountLink to="nirpax" />
       </View>
     </View>
   );

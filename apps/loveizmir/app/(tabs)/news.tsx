@@ -1,3 +1,6 @@
+import { PublisherActions } from "@/components/PublisherActions";
+import { useModeration } from "@/hooks/useServiceCatalog";
+import { newsPublisherKey } from "@/lib/serviceAvailability";
 import { useLanguage } from "@/contexts/LanguageContext";
 import React, { useCallback, useMemo, useState } from "react";
 import {
@@ -25,6 +28,9 @@ import { HeartLogo } from "@/components/HeartLogo";
 export default function NewsScreen() {
   const { t, language } = useLanguage();
   const colors = useColors();
+  const { blocked: blockedList, record, retryModeration } = useModeration();
+  // Engel listesi okunamazsa haberler yine görünür; üstte yeniden deneme çıkar.
+  const blocked = blockedList ?? (retryModeration ? [] : undefined);
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
@@ -52,7 +58,7 @@ export default function NewsScreen() {
     (categoriesData as any)?.items ??
     [];
 
-  const isLoading = newsLoading;
+  const isLoading = newsLoading || !blocked;
 
   const onRefresh = useCallback(() => {
     void refetchNews();
@@ -168,7 +174,7 @@ export default function NewsScreen() {
   );
 
   const renderEmptyState = () => {
-    if (isLoading) return null;
+    if (isLoading || !blocked) return null;
     return (
       <View style={styles.centered}>
         <Feather
@@ -185,12 +191,13 @@ export default function NewsScreen() {
   };
 
   const listData = useMemo(() => {
-    const combined = [...items];
-    if (sponsored.length > 0) {
-      combined.splice(2, 0, { ...sponsored[0], isSponsored: true });
-    }
+    if (!blocked) return [];
+    const visible = (item: any) => !blocked.includes(newsPublisherKey(item));
+    const combined = items.filter(visible);
+    const sponsor = sponsored.find(visible);
+    if (sponsor) combined.splice(2, 0, { ...sponsor, isSponsored: true });
     return combined;
-  }, [items, sponsored]);
+  }, [items, sponsored, blocked]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -309,12 +316,20 @@ export default function NewsScreen() {
         </ScrollView>
       </View>
 
+      {retryModeration && (
+        <Pressable accessibilityRole="button" onPress={retryModeration} style={{ padding: 16 }}>
+          <Text style={{ color: colors.accent }}>{t("news.retryModeration")}</Text>
+        </Pressable>
+      )}
       <FlatList
         data={listData}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) =>
-          renderItem({ item, isSponsored: item.isSponsored })
-        }
+        renderItem={({ item }) => (
+          <View>
+            {renderItem({ item, isSponsored: item.isSponsored })}
+            <PublisherActions contentId={`article:${item.id}`} publisher={newsPublisherKey(item)} record={record} />
+          </View>
+        )}
         contentContainerStyle={{
           paddingBottom: bottomInset,
           gap: 16,

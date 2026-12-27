@@ -10,7 +10,7 @@ const { createModerationHandler } = require("../server/moderation");
 // Load the actual mobile modules without Metro, native SDKs, credentials or network.
 const read = (file) =>
   fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-function load(file, mocks = {}) {
+function load(file, mocks = {}, globals = {}) {
   const { outputText } = ts.transpileModule(read(file), {
     fileName: file,
     compilerOptions: {
@@ -23,7 +23,7 @@ function load(file, mocks = {}) {
   const exports = {};
   const dependency = (id) =>
     id === "react/jsx-runtime" ? require(id) : (mocks[id] ?? {});
-  new Function("exports", "require", outputText)(exports, dependency);
+  new Function("exports", "require", ...Object.keys(globals), outputText)(exports, dependency, ...Object.values(globals));
   return exports;
 }
 const i18n = load("lib/i18n.ts");
@@ -39,6 +39,7 @@ function screen(
   {
     language = "tr",
     component = "default",
+    props = {},
     modules = {},
     api = {},
     params = {},
@@ -47,6 +48,9 @@ function screen(
     blog = { posts: [] },
     useListings = () => ({ items: [] }),
     native = false,
+    platform = "ios",
+    openURL,
+    moderation = { blocked: [] },
     user = { id: "member" },
     login,
   } = {},
@@ -69,7 +73,7 @@ function screen(
         return [
           slots[slot],
           (value) => {
-            slots[slot] = value;
+            slots[slot] = typeof value === "function" ? value(slots[slot]) : value;
           },
         ];
       },
@@ -81,7 +85,9 @@ function screen(
       ScrollView: "ScrollView",
       FlatList: "FlatList",
       ActivityIndicator: "Spinner",
-      Platform: { OS: "ios" },
+      Platform: { OS: platform },
+      Linking: { openURL },
+      TextInput: "TextInput",
       Dimensions: { get: () => ({ width: 440 }) },
       StyleSheet: { create: (x) => x },
       Alert: { alert: (...args) => alerts.push(args) },
@@ -101,6 +107,7 @@ function screen(
     "expo-glass-effect": { isLiquidGlassAvailable: () => native },
     "@/hooks/useColors": { useColors: () => ({}) },
     "@/hooks/useServiceCatalog": {
+      useModeration: () => moderation,
       useServiceCatalog: () => catalog ?? {
         visible,
         hiddenListingFailures: [],
@@ -134,6 +141,8 @@ function screen(
     "expo-crypto": { randomUUID: () => "request-key" },
     ...modules,
   };
+  mocks["@/components/AccountLink"] = load("components/AccountLink.tsx", mocks);
+  mocks["@/components/PublisherActions"] = load("components/PublisherActions.tsx", mocks);
   const Component = load(file, mocks)[component];
   function render() {
     index = 0;
@@ -145,7 +154,7 @@ function screen(
       if (typeof n.type === "function") walk(n.type(n.props));
       else if (n.props) walk(n.props.children);
     }
-    walk(Component({}));
+    walk(Component(props));
     return {
       nodes,
       text: nodes.filter((n) => typeof n === "string").join(" "),
@@ -1003,4 +1012,291 @@ test("both permission choices are actionable and dismissal declines", () => {
   choice = null;
   dialog.props.onRequestClose();
   assert.equal(choice, false);
+});
+
+function pressText(view, text) {
+  const node = view.nodes.find((n) =>
+    n.type === "Pressable" && n.props.children?.props?.children === text
+  );
+  assert.ok(node, text);
+  return node.props.onPress();
+}
+
+for (const platform of ["ios", "android", "web"]) {
+  test(platform + " keeps publishing and limits external payment prompts to non-iOS", async () => {
+    const links = [];
+    const panel = screen("app/publisher/panel.tsx", {
+      platform,
+      openURL: url => links.push(url),
+      api: { useGetNewsPublisherPanel: () => ({ data: envelope({ publisher: { id: "p" } }) }) },
+    }).render();
+    const posts = [];
+    const form = screen("app/(tabs)/life.tsx", {
+      platform, params: { seg: "list" },
+      useListings: () => ({ refresh() {} }),
+      modules: { "@/lib/apiClient": { apiFetch: async (url, init) => {
+        posts.push([url, init.method]);
+        return { ok: true };
+      } } },
+    });
+    for (const n of form.render().nodes)
+      if (n.type === "TextInput") n.props.onChangeText("test@example.org");
+    const listing = form.render();
+    await listing.button("İlanı gönder").onPress();
+    assert.deepEqual(posts, [["/api/listings", "POST"]]);
+    assert.match(panel.text, /onaylandı/);
+    assert.match(listing.text, /İlanı Gönder/);
+    assert.match(listing.text, /editör onayından/);
+    if (platform === "ios") {
+      assert.doesNotMatch(panel.text, /Teklif|Paketler|premium|ödeme|loveizmir.com/);
+      assert.doesNotMatch(listing.text, /Yayın ücreti|iletişime geçer/);
+      assert.match(listing.text, /Fiyat aralığı sunduğunuz hizmet içindir/);
+    } else {
+      assert.match(listing.text, /Yayın ücreti için ekibimiz sizinle iletişime geçer/);
+      pressText(panel, "Web'den Teklif Alın");
+      assert.deepEqual(links, ["https://loveizmir.com/yayinci-paneli"]);
+    }
+  });
+}
+
+test("panel separates invalid and failed reads from explicit empty state and refreshes feed status", () => {
+  let calls = 0, result;
+  const page = screen("app/publisher/panel.tsx", {
+    language: "en",
+    api: { useGetNewsPublisherPanel: () => ({ ...result, refetch: () => calls++ }) },
+  });
+  for (result of [
+    { error: Error("offline"), data: { application: null } },
+    { isError: true },
+    { data: { error: "unauthorized", data: { publisher: null } } },
+    { data: envelope({}) },
+    { data: envelope({ application: "bad" }) },
+    { data: envelope(null) },
+  ]) {
+    const view = page.render();
+    assert.match(view.text, /Could not load the publisher panel/);
+    assert.doesNotMatch(view.text, /Başvurunuz Bulunmuyor/);
+    view.button("Try Again").onPress();
+  }
+  assert.equal(calls, 6);
+  result = { data: envelope({ application: null, publisher: null }) };
+  assert.match(page.render().text, /Başvurunuz Bulunmuyor/);
+  result = { data: { application: { status: "REJECTED" } } };
+  assert.match(page.render().text, /rejected.*No sync status reported/);
+  result = { data: envelope({ application: { status: "APPROVED" }, feed: { syncEnabled: true } }) };
+  assert.match(page.render().text, /approved.*Automatic syncing is on/);
+  page.render().button("Refresh status").onPress();
+  assert.equal(calls, 7);
+  result.data.data.feed.syncEnabled = false;
+  assert.match(page.render().text, /Automatic syncing is off/);
+});
+
+for (const language of ["tr", "en"]) {
+  const t = key => i18n.translate(language, key);
+  test(language + " guest and member privacy links, separate Nirpax action and scoped confirmation", async () => {
+    const opened = [];
+    const modules = {
+      "expo-web-browser": { openBrowserAsync: async url => opened.push(url) },
+    };
+    const guest = screen("app/profile.tsx", { user: null, language, modules }).render();
+    const member = screen("app/profile.tsx", { language, modules });
+    member.render().byId("profile-settings").onPress();
+    const settings = member.render();
+    for (const view of [guest, settings]) {
+      assert.ok(view.text.includes(t("account.privacy")));
+      await view.nodes.find(n => n.props?.accessibilityLabel === t("account.privacy")).props.onPress();
+    }
+    assert.ok(!guest.text.includes(t("account.nirpax")));
+    assert.ok(settings.text.includes(t("account.nirpaxWarning")));
+    await settings.nodes.find(n => n.props?.accessibilityLabel === t("account.nirpax")).props.onPress();
+    assert.equal(member.alerts.length, 0);
+    assert.deepEqual(opened, ["https://loveizmir.com/gizlilik", "https://loveizmir.com/gizlilik", "https://nirpax.io/hesap-silme"]);
+    settings.byId("delete-account-btn").onPress();
+    assert.match(member.alerts[0][1], /Loveİzmir.*Nirpax/);
+    assert.match(member.alerts[0][1], /etkilenmeyecek|will remain/);
+  });
+
+  test(language + " publisher consent starts unchecked, can be withdrawn and gates the actual payload", () => {
+    const sent = [];
+    const page = screen("app/publisher/apply.tsx", {
+      language,
+      api: { useCreateNewsPublisherApplication: () => ({
+        isPending: false,
+        mutate: ({ data }) => sent.push(data),
+      }) },
+    });
+    const values = ["Firma", "Gazete", "Ad Soyad", "test@example.org", "https://example.org", "Telif beyanım"];
+    page.render().nodes.filter(n => n.type === "TextInput").forEach((n, i) => n.props.onChangeText(values[i]));
+    const checkbox = () => page.render().nodes.find(n => n.props?.accessibilityRole === "checkbox").props;
+    const submit = () => page.render().button(t("publisher.submit"));
+    for (const key of ["publisher.terms", "publisher.dataUse", "publisher.declaration", "account.privacy"])
+      assert.ok(page.render().text.includes(t(key)));
+    assert.equal(checkbox().accessibilityState.checked, false);
+    assert.equal(submit().disabled, true);
+    submit().onPress();
+    checkbox().onPress();
+    assert.equal(submit().disabled, false);
+    checkbox().onPress();
+    submit().onPress();
+    assert.equal(sent.length, 0);
+    checkbox().onPress();
+    submit().onPress();
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].termsAccepted, true);
+    assert.equal(sent[0].termsVersion, "1.0");
+    assert.equal(sent[0].rightsDeclaration, values[5]);
+  });
+}
+
+test("native release preflight rejects missing or unsafe origins and preserves development and web", () => {
+  const base = require("../lib/apiBase");
+  const env = {};
+  const stub = { transformer: { getTransformOptions: () => "passed" }, resolver: {} };
+  load("metro.config.js", {
+    "expo/metro-config": { getDefaultConfig: () => stub },
+    "./lib/apiBase": base,
+  }, { process: { env }, module: stub, __dirname });
+  const check = (platform, dev = false) => stub.transformer.getTransformOptions([], { platform, dev });
+  assert.equal(check("web"), "passed");
+  assert.equal(check("ios", true), "passed");
+  for (const value of [undefined, "", " ", "/api", "bad", "http://localhost", "https:///bad", "https://a:b@example.org", "https://example.org?bad", "https://example.org#x"]) {
+    env.EXPO_PUBLIC_API_BASE_URL = value;
+    for (const platform of ["ios", "android"])
+      assert.throws(() => check(platform), /EXPO_PUBLIC_API_BASE_URL/);
+  }
+  env.EXPO_PUBLIC_API_BASE_URL = "https://loveizmir.com/";
+  assert.equal(check("ios"), "passed");
+  assert.equal(check("android"), "passed");
+  env.EXPO_NO_CLIENT_ENV = "1";
+  assert.throws(() => check("ios"), /inlining/);
+});
+
+test("API initialization never crashes on invalid release config or silently uses a development domain", () => {
+  for (const [platform, dev, value, expected] of [
+    ["ios", false, undefined, null],
+    ["ios", false, "invalid", null],
+    ["ios", false, "http://example.org", null],
+    ["ios", false, "https://loveizmir.com/", "https://loveizmir.com"],
+    ["ios", true, undefined, "https://dev.example.org"],
+    ["android", true, "http://localhost:8000/", "http://localhost:8000"],
+    ["web", false, undefined, ""],
+  ]) {
+    let url, getter;
+    const api = load("lib/apiClient.ts", {
+      "./apiBase": require("../lib/apiBase"),
+      "react-native": { Platform: { OS: platform } },
+      "@workspace/api-client-react": {
+        setBaseUrl: v => url = v,
+        setAuthTokenGetter: v => getter = v,
+      },
+    }, { __DEV__: dev, process: { env: { EXPO_PUBLIC_DOMAIN: "dev.example.org", EXPO_PUBLIC_API_BASE_URL: value } } });
+    assert.equal(api.apiConfigured, expected !== null);
+    assert.equal(url, expected || null);
+    if (expected === null) {
+      assert.equal(getter, null);
+      assert.throws(() => api.getApiBase(), /EXPO_PUBLIC_API_BASE_URL/);
+    } else assert.equal(api.getApiBase(), expected);
+  }
+});
+
+test("news moderation records reports and blocks, including sponsored stories and directory entries", async (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(read("server/migrations/001_listing_moderation.sql"));
+  const handler = createModerationHandler(db, async () => "member");
+  let readBlocked, blocked = [];
+  const { useModeration } = load("hooks/useServiceCatalog.tsx", {
+    react: { createContext: () => ({}) },
+    "@/lib/auth": { useAuth: () => ({ user: { id: "member" } }) },
+    "@tanstack/react-query": {
+      useQuery: ({ queryFn }) => { readBlocked = queryFn; return { data: blocked }; },
+      useQueryClient: () => ({
+        cancelQueries() {},
+        setQueryData: (key, update) => { blocked = update(blocked); },
+      }),
+    },
+    "@/lib/apiClient": { apiFetch: async (url, init) => {
+      assert.equal(url, "/api/listings/moderation");
+      const req = Readable.from(init ? [init.body] : []);
+      req.method = init?.method || "GET";
+      req.headers = { authorization: "Bearer member" };
+      let ok, body;
+      await handler(req, {
+        writeHead: code => ok = code === 200,
+        end: s => body = JSON.parse(s),
+      });
+      return { ok, json: async () => body };
+    } },
+  });
+  const publisher = { id: "p", publicationName: "İzmir Gazete" };
+  const article = { id: "a", publisherName: "izmir gazete" };
+  const api = {
+    useListNewsPublishers: () => ({ data: envelope({ items: [publisher] }) }),
+    useListNews: () => ({ data: envelope({
+      items: [article, { id: "b", publisherName: "Other" }],
+      sponsored: [{ ...article, id: "ad" }],
+    }) }),
+  };
+  const directory = () => screen("app/publisher/index.tsx", { api, moderation: useModeration() }).render();
+  const news = () => screen("app/(tabs)/news.tsx", { api, moderation: useModeration() })
+    .render().nodes.find(n => n.type === "FlatList").props;
+  assert.equal(news().data.length, 3);
+  const actions = news().renderItem({ item: article }).props.children[1];
+  const controls = screen("components/PublisherActions.tsx", {
+    component: "PublisherActions", props: actions.props,
+  });
+  controls.render().nodes.find((n) => n.type === "Pressable").props.onPress();
+  const options = controls.alerts[0][2];
+  assert.deepEqual(options.map((o) => o.text), ["Bildir", "Yayıncıyı engelle", "İptal"]);
+  options[0].onPress();
+  await new Promise(setImmediate);
+  assert.equal(db.prepare("SELECT listing_id FROM listing_moderation WHERE action='report'").get().listing_id, "article:a");
+  options[1].onPress();
+  await new Promise(setImmediate);
+  assert.deepEqual(blocked, ["news:name:izmir gazete"]);
+  assert.deepEqual(await readBlocked(), blocked);
+  assert.deepEqual(news().data.map(item => item.id), ["b"]);
+  assert.doesNotMatch(directory().text, /İzmir Gazete/);
+});
+
+test("a failed block list does not hide the news", () => {
+  let retried = 0;
+  const page = screen("app/(tabs)/news.tsx", {
+    api: {
+      useListNewsPublishers: () => ({ data: envelope({ items: [] }) }),
+      useListNews: () => ({ data: envelope({ items: [{ id: "a", publisherName: "One" }] }) }),
+    },
+    moderation: { blocked: undefined, retryModeration: () => { retried++; }, record() {} },
+  }).render();
+  assert.equal(page.nodes.find((n) => n.type === "FlatList").props.data.length, 1);
+  pressText(page, "Engellenen yayıncılar yüklenemedi. Tekrar dene");
+  assert.equal(retried, 1);
+});
+
+test("only unambiguous deletion results confirm account removal", async () => {
+  assert.equal(await queue.submitAccountRequest(async () =>
+    envelope({ deleted: true, queued: false }),
+  ), "deleted");
+  for (const data of [
+    { deleted: true, queued: true },
+    { deleted: true, request: { state: "PROCESSING" } },
+    { deleted: true, request: { state: "FAILED" } },
+    { deleted: true, status: "REJECTED", request: { status: "COMPLETED" } },
+  ]) {
+    assert.equal(await queue.submitAccountRequest(async () => envelope(data)), "failed");
+  }
+});
+
+test("missing release configuration renders an explanation without starting auth", () => {
+  const page = screen("app/_layout.tsx", {
+    language: "en",
+    modules: {
+      "@expo-google-fonts/poppins": { useFonts: () => [true] },
+      "@tanstack/react-query": { QueryClient: class {} },
+      "expo-splash-screen": { preventAutoHideAsync() {} },
+      "@/lib/apiClient": { apiConfigured: false },
+      "@/lib/auth": { AuthProvider: () => assert.fail("auth started") },
+    },
+  });
+  assert.match(page.render().text, /Loveİzmir could not start/);
 });

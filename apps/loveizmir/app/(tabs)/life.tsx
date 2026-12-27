@@ -1384,9 +1384,8 @@ function ListingForm({ colors, onEdit }: { colors: ReturnType<typeof useColors>;
         >
           <Feather name="info" size={14} color={colors.accent} />
           <Text style={[styles.noticeText, { color: colors.foreground }]}>
-            İlanlar editör onayından sonra yayınlanır. Sahte/yanıltıcı bilgi
-            içeren ilanlar kaldırılır. Yayın ücreti için ekibimiz sizinle
-            iletişime geçer.
+            {t("listing.reviewNotice")}
+            {" "}{t(Platform.OS === "ios" ? "listing.servicePrice" : "listing.feeNotice")}
           </Text>
         </View>
       </View>

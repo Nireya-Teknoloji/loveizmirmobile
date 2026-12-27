@@ -4,6 +4,8 @@ const { spawn } = require("child_process");
 const { Readable } = require("stream");
 const { pipeline } = require("stream/promises");
 
+const { requireReleaseBase } = require("../lib/apiBase");
+
 let metroProcess = null;
 
 const projectRoot = path.resolve(__dirname, "..");
@@ -124,8 +126,6 @@ async function startMetro(expoPublicDomain) {
   const env = {
     ...process.env,
     EXPO_PUBLIC_DOMAIN: expoPublicDomain,
-    EXPO_PUBLIC_API_BASE_URL:
-      process.env.EXPO_PUBLIC_API_BASE_URL || `https://${expoPublicDomain}`,
   };
 
   metroProcess = spawn(
@@ -513,6 +513,7 @@ function updateManifests(manifests, timestamp, baseUrl, assetsByHash) {
 async function main() {
   console.log("Building static Expo Go deployment...");
 
+  requireReleaseBase(process.env.EXPO_PUBLIC_API_BASE_URL);
   setupSignalHandlers();
 
   const domain = getDeploymentDomain();

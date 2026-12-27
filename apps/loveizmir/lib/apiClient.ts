@@ -1,67 +1,30 @@
 import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 import { Platform } from "react-native";
 
+import { parseApiBase } from "./apiBase";
 import * as SecureStore from "./secureStorage";
 
 const AUTH_TOKEN_KEY = "auth_session_token";
-const MISSING_NATIVE_API_BASE =
-  "Loveİzmir API yapılandırma hatası: native uygulama için EXPO_PUBLIC_API_BASE_URL mutlak bir http(s) URL olarak ayarlanmalıdır.";
-
-function normalizeAbsoluteBaseUrl(value: string, variableName: string): string {
-  const normalized = value.trim().replace(/\/+$/, "");
-
-  try {
-    const url = new URL(normalized);
-    if (
-      (url.protocol !== "https:" && url.protocol !== "http:") ||
-      !url.hostname
-    ) {
-      throw new Error("unsupported URL");
-    }
-  } catch {
-    throw new Error(
-      `Loveİzmir API yapılandırma hatası: ${variableName} mutlak bir http(s) URL olmalıdır.`,
-    );
-  }
-
-  return normalized;
-}
-
-function resolveApiBase(): string {
+function resolveApiBase(): string | null {
   const explicitBase = process.env.EXPO_PUBLIC_API_BASE_URL;
-  if (explicitBase) {
-    return normalizeAbsoluteBaseUrl(explicitBase, "EXPO_PUBLIC_API_BASE_URL");
-  }
-
-  // Browser deployments intentionally use their current origin so artifact
-  // routing and canonical /api paths remain intact.
+  if (explicitBase) return parseApiBase(explicitBase, !__DEV__ && Platform.OS !== "web");
   if (Platform.OS === "web") return "";
-
-  // EXPO_PUBLIC_DOMAIN is injected by the local Expo workflow. It must never
-  // become an implicit production origin.
-  if (__DEV__) {
-    const developmentDomain = process.env.EXPO_PUBLIC_DOMAIN;
-    if (developmentDomain) {
-      return normalizeAbsoluteBaseUrl(
-        `https://${developmentDomain}`,
-        "EXPO_PUBLIC_DOMAIN",
-      );
-    }
-  }
-
-  throw new Error(MISSING_NATIVE_API_BASE);
+  const domain = process.env.EXPO_PUBLIC_DOMAIN;
+  return __DEV__ && domain ? parseApiBase("https://" + domain) : null;
 }
 
 const apiBase = resolveApiBase();
+export const apiConfigured = apiBase !== null;
 setBaseUrl(apiBase || null);
 
 async function readSecureToken(): Promise<string | null> {
   return SecureStore.getItem(AUTH_TOKEN_KEY);
 }
 
-setAuthTokenGetter(readSecureToken);
+setAuthTokenGetter(apiConfigured ? readSecureToken : null);
 
 export function getApiBase(): string {
+  if (apiBase === null) throw new Error("Invalid EXPO_PUBLIC_API_BASE_URL");
   return apiBase;
 }
 

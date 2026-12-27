@@ -1,3 +1,7 @@
+import { PublisherActions } from "@/components/PublisherActions";
+import { useModeration } from "@/hooks/useServiceCatalog";
+import { newsPublisherKey } from "@/lib/serviceAvailability";
+import { useLanguage } from "@/contexts/LanguageContext";
 import React from "react";
 import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Image } from "react-native";
 import { useRouter } from "expo-router";
@@ -9,12 +13,15 @@ import { useListNewsPublishers } from "@workspace/api-client-react";
 
 export default function PublisherDirectoryScreen() {
   const colors = useColors();
+  const { t } = useLanguage();
+  const { blocked, record, retryModeration } = useModeration();
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const { data, isLoading, error } = useListNewsPublishers();
 
-  const items = ((data as any)?.data?.items ?? (data as any)?.items ?? []) as any[];
+  const publishers = ((data as any)?.data?.items ?? (data as any)?.items ?? []) as any[];
+  const items = publishers.filter((pub) => blocked && !blocked.includes(newsPublisherKey(pub)));
 
   return (
     <ScrollView
@@ -55,7 +62,12 @@ export default function PublisherDirectoryScreen() {
       <View style={styles.listSection}>
         <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Aktif Yayıncılar</Text>
 
-        {isLoading ? (
+        {retryModeration && (
+          <Pressable accessibilityRole="button" onPress={retryModeration} style={{ padding: 16 }}>
+            <Text style={{ color: colors.accent }}>{t("news.retryModeration")}</Text>
+          </Pressable>
+        )}
+        {!blocked && retryModeration ? null : isLoading || !blocked ? (
           <View style={styles.center}>
             <ActivityIndicator size="large" color={colors.accent} />
           </View>
@@ -71,21 +83,24 @@ export default function PublisherDirectoryScreen() {
         ) : (
           <View style={styles.grid}>
             {items.map((pub: any) => (
-              <View key={pub.id} style={[styles.pubCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                {pub.logoUrl ? (
-                  <Image source={{ uri: pub.logoUrl }} style={styles.pubLogo} resizeMode="contain" />
-                ) : (
-                  <View style={[styles.pubLogoPlaceholder, { backgroundColor: colors.muted }]}>
-                    <Feather name="image" size={16} color={colors.mutedForeground} />
+              <View key={pub.id}>
+                <View style={[styles.pubCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  {pub.logoUrl ? (
+                    <Image source={{ uri: pub.logoUrl }} style={styles.pubLogo} resizeMode="contain" />
+                  ) : (
+                    <View style={[styles.pubLogoPlaceholder, { backgroundColor: colors.muted }]}>
+                      <Feather name="image" size={16} color={colors.mutedForeground} />
+                    </View>
+                  )}
+                  <View style={styles.pubInfo}>
+                    <Text style={[styles.pubName, { color: colors.foreground }]} numberOfLines={1}>{pub.publicationName}</Text>
+                    <Text style={[styles.pubCategory, { color: colors.mutedForeground }]} numberOfLines={1}>{pub.legalName}</Text>
                   </View>
-                )}
-                <View style={styles.pubInfo}>
-                  <Text style={[styles.pubName, { color: colors.foreground }]} numberOfLines={1}>{pub.publicationName}</Text>
-                  <Text style={[styles.pubCategory, { color: colors.mutedForeground }]} numberOfLines={1}>{pub.legalName}</Text>
+                  <View style={[styles.badge, { backgroundColor: colors.secondary }]}>
+                    <Feather name="check-circle" size={12} color={colors.accent} />
+                  </View>
                 </View>
-                <View style={[styles.badge, { backgroundColor: colors.secondary }]}>
-                  <Feather name="check-circle" size={12} color={colors.accent} />
-                </View>
+                <PublisherActions contentId={`publisher:${pub.id}`} publisher={newsPublisherKey(pub)} record={record} />
               </View>
             ))}
           </View>
